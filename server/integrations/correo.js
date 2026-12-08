@@ -56,6 +56,11 @@ export function createCorreo(config, fetcher = fetch) {
         'Correo Argentino no pudo cotizar ese destino. Revisá el código postal o intentá más tarde.',
       );
       const data = await response.json();
+      assert(
+        data.customerId == null || String(data.customerId) === String(c.customer),
+        502,
+        'La cotización no corresponde a la cuenta de Correo configurada.',
+      );
       const rate = data.rates
         ?.filter((r) => r.deliveredType === 'D' && Number.isFinite(r.price) && r.price > 0)
         .sort((a, b) => a.price - b.price)[0];

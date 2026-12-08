@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { rateLimit } from 'express-rate-limit';
+import { persistentRateLimit } from './rate-limit-store.js';
 import { z } from 'zod';
 import { assert } from './errors.js';
 import { tokenHash } from './auth.js';
+import { notifyAppointment } from './admin-inbox.js';
 import { transaction } from './database.js';
 import { setBookingReturnCookie } from './booking-market.js';
 import {
@@ -223,13 +224,19 @@ async function queueBookingMail(db, config, row, subject, token = null) {
     ...view.appointments.filter((a) => a.status === 'confirmed').map((a) => when(a.starts)),
     view.location,
     '',
-    'Pago: se coordina con Vanina. La reserva no registra un cobro.',
+    'Pago del pack: ' +
+      (view.paymentStatus === 'paid'
+        ? 'registrado.'
+        : view.paymentStatus === 'refunded'
+          ? 'reembolso / revisar con Vanina.'
+          : 'pendiente.'),
     ...(token
       ? [
           config.appUrl + '/turnos/mi-reserva#' + token,
-          'Conservá este enlace privado para ver o gestionar tus consultas, sin crear una cuenta.',
+          'Conservá este enlace privado para consultar tus reservas, sin crear una cuenta.',
         ]
       : []),
+    'Para cambiar o cancelar un turno, coordiná directamente con Vanina por WhatsApp: https://wa.me/5492664588310',
   ].join('\n');
   for (const recipient of [view.customer.email, config.ownerEmail].filter(Boolean)) {
     const id = randomUUID();
@@ -265,7 +272,7 @@ export async function drainBookingNotifications(db, mail) {
 
 export function bookingRoutes(db, config, ownerOnly, notifications, autoMail = true, payments) {
   const router = Router();
-  const limit = rateLimit({
+  const limit = persistentRateLimit(db, config, 'bookings', {
     windowMs: 3600000,
     limit: 12,
     standardHeaders: 'draft-8',
@@ -385,15 +392,8 @@ export function bookingRoutes(db, config, ownerOnly, notifications, autoMail = t
     const row = await packageFromToken(db, req.body.token),
       date = dateSchema.parse(req.body.date);
     const appointmentId = z.string().uuid().optional().parse(req.body.appointmentId);
-    if (appointmentId)
-      assert(
-        await db
-          .prepare('SELECT id FROM appointments WHERE id=? AND package_id=?')
-          .get(appointmentId, row.id),
-        404,
-        'No encontramos ese turno.',
-      );
-    res.json({ slots: await slots(db, JSON.parse(row.service), date, appointmentId) });
+    assert(!appointmentId, 403, 'Los cambios de turno se coordinan con Vanina por WhatsApp.');
+    res.json({ slots: await slots(db, JSON.parse(row.service), date) });
   });
   router.post('/bookings/manage/change', limit, async (req, res) => {
     const input = z
@@ -409,68 +409,33 @@ export function bookingRoutes(db, config, ownerOnly, notifications, autoMail = t
         'No corresponde indicar un turno anterior para una nueva consulta.',
       )
       .parse(req.body);
+    assert(
+      input.action === 'next',
+      403,
+      'Para cambiar o cancelar tu turno, contactá a Vanina por WhatsApp: https://wa.me/5492664588310',
+    );
     const result = await transaction(db, async () => {
       const row = await packageFromToken(db, input.token),
-        cfg = await settings(db),
         service = JSON.parse(row.service);
       assert(
         !service.paymentRequired || row.payment_status === 'paid',
         409,
         'Completá el pago antes de gestionar las consultas del pack.',
       );
-      const appointment = input.appointmentId
-        ? await db
-            .prepare('SELECT * FROM appointments WHERE id=? AND package_id=?')
-            .get(input.appointmentId, row.id)
-        : null;
-      if (input.action !== 'next')
-        assert(
-          appointment?.status === 'confirmed' &&
-            appointment.starts > Date.now() + cfg.cancellationHours * 3600000,
-          409,
-          'Para cambiar este turno contactá a Vanina. Está dentro del plazo de cancelación o ya fue atendido.',
-        );
-      if (input.action === 'cancel')
-        await db
-          .prepare("UPDATE appointments SET status='cancelled' WHERE id=?")
-          .run(appointment.id);
-      else {
-        assert(Number.isSafeInteger(input.starts), 400, 'Elegí un horario.');
-        if (input.action === 'next') {
-          const view = await packageView(db, row);
-          assert(view.remaining > 0, 409, 'Ya reservaste todas las consultas de este pack.');
-        }
-        assert(
-          (await slots(db, service, bookingDate(input.starts), appointment?.id)).includes(
-            input.starts,
-          ),
-          409,
-          'Ese horario ya no está disponible.',
-        );
-        if (input.action === 'next')
-          await db
-            .prepare(
-              'INSERT INTO appointments(id,package_id,starts,ends,created) VALUES(?,?,?,?,?)',
-            )
-            .run(
-              randomUUID(),
-              row.id,
-              input.starts,
-              input.starts + service.duration * 60000,
-              Date.now(),
-            );
-        else
-          await db
-            .prepare('UPDATE appointments SET starts=?,ends=? WHERE id=?')
-            .run(input.starts, input.starts + service.duration * 60000, appointment.id);
-      }
-      await queueBookingMail(
-        db,
-        config,
-        row,
-        input.action === 'cancel' ? 'Turno cancelado' : 'Reserva actualizada',
-        input.token,
+      const nextId = randomUUID();
+      assert(Number.isSafeInteger(input.starts), 400, 'Elegí un horario.');
+      const view = await packageView(db, row);
+      assert(view.remaining > 0, 409, 'Ya reservaste todas las consultas de este pack.');
+      assert(
+        (await slots(db, service, bookingDate(input.starts))).includes(input.starts),
+        409,
+        'Ese horario ya no está disponible.',
       );
+      await db
+        .prepare('INSERT INTO appointments(id,package_id,starts,ends,created) VALUES(?,?,?,?,?)')
+        .run(nextId, row.id, input.starts, input.starts + service.duration * 60000, Date.now());
+      await notifyAppointment(db, nextId, 'confirmed');
+      await queueBookingMail(db, config, row, 'Reserva actualizada', input.token);
       return packageView(db, row);
     });
     res.json(result);
@@ -503,6 +468,79 @@ export function bookingRoutes(db, config, ownerOnly, notifications, autoMail = t
     res.json({ id, ...value });
   });
   router.get('/admin/bookings', ownerOnly, async (req, res) => {
+    const id = z.string().uuid().optional().parse(req.query.id);
+    if (id) {
+      const row = await db
+        .prepare(
+          `SELECT a.*,p.service,p.customer,p.payment_status,p.id AS pack_id
+        FROM appointments a JOIN booking_packages p ON p.id=a.package_id WHERE a.id=?`,
+        )
+        .get(id);
+      return res.json({
+        appointments: row
+          ? [
+              {
+                ...appointmentView(row),
+                service: JSON.parse(row.service),
+                customer: JSON.parse(row.customer),
+              },
+            ]
+          : [],
+        blocks: [],
+      });
+    }
+    const query = z.string().trim().max(100).default('').parse(req.query.q);
+    if (query) {
+      const page = z.coerce.number().int().min(1).max(100000).default(1).parse(req.query.page);
+      const state = z
+        .enum([
+          'all',
+          'confirmed',
+          'cancelled',
+          'completed',
+          'no_show',
+          'pending_payment',
+          'expired',
+          'payment_review',
+        ])
+        .default('all')
+        .parse(req.query.status);
+      const normalize = (value) =>
+        String(value)
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase();
+      // Search across dates and accented names on both supported database engines.
+      const rows = (
+        await db
+          .prepare(
+            `SELECT a.*,p.service,p.customer,p.payment_status,p.id AS pack_id
+         FROM appointments a JOIN booking_packages p ON p.id=a.package_id ORDER BY a.starts DESC,a.id`,
+          )
+          .all()
+      )
+        .map((a) => ({
+          ...appointmentView(a),
+          service: JSON.parse(a.service),
+          customer: JSON.parse(a.customer),
+        }))
+        .filter(
+          (a) =>
+            (state === 'all' || a.status === state) &&
+            [a.customer.name, a.customer.email, a.customer.phone].some((v) =>
+              normalize(v).includes(normalize(query)),
+            ),
+        );
+      const pages = Math.max(1, Math.ceil(rows.length / 50)),
+        current = Math.min(page, pages);
+      return res.json({
+        appointments: rows.slice((current - 1) * 50, current * 50),
+        blocks: [],
+        total: rows.length,
+        page: current,
+        pages,
+      });
+    }
     const from = dateSchema.parse(req.query.from),
       to = dateSchema.parse(req.query.to);
     const start = localTime(from, '00:00'),
@@ -556,6 +594,51 @@ export function bookingRoutes(db, config, ownerOnly, notifications, autoMail = t
       .run(z.string().uuid().parse(req.params.id));
     res.status(204).end();
   });
+  router.post('/admin/bookings/:id/reschedule', ownerOnly, async (req, res) => {
+    const id = z.string().uuid().parse(req.params.id);
+    const input = z
+      .object({ starts: timestampSchema, expectedStarts: timestampSchema })
+      .strict()
+      .parse(req.body);
+    await transaction(db, async () => {
+      const a = await db.prepare('SELECT * FROM appointments WHERE id=?').get(id);
+      assert(
+        a && ['confirmed', 'payment_review'].includes(a.status),
+        409,
+        'Solo se pueden reprogramar turnos confirmados o con pago recibido a revisar.',
+      );
+      assert(
+        a.starts === input.expectedStarts,
+        409,
+        'Este turno cambió. Actualizá la agenda antes de modificarlo.',
+      );
+      assert(input.starts > Date.now(), 409, 'Elegí una fecha y hora futuras.');
+      const row = await db.prepare('SELECT * FROM booking_packages WHERE id=?').get(a.package_id);
+      const service = JSON.parse(row.service);
+      if (a.status === 'payment_review') {
+        assert(row.payment_status === 'paid', 409, 'Revisá el pago antes de confirmar este turno.');
+        assert(
+          (await packageView(db, row)).remaining > 0,
+          409,
+          'Ya se usaron todas las consultas de este pack.',
+        );
+      }
+      const ends = input.starts + service.duration * 60000;
+      assert(
+        await freeSlot(db, input.starts, ends, id),
+        409,
+        'Ese horario se superpone con otro turno o un bloqueo. Elegí otro.',
+      );
+      if (a.starts === input.starts && a.status === 'confirmed') return;
+      await db
+        .prepare("UPDATE appointments SET starts=?,ends=?,status='confirmed' WHERE id=?")
+        .run(input.starts, ends, id);
+      await notifyAppointment(db, id, 'rescheduled', randomUUID());
+      await queueBookingMail(db, config, row, 'Vanina actualizó el horario de tu consulta.');
+    });
+    res.json({ ok: true });
+    drain();
+  });
   router.patch('/admin/bookings/:id', ownerOnly, async (req, res) => {
     const id = z.string().uuid().parse(req.params.id),
       input = z
@@ -578,13 +661,15 @@ export function bookingRoutes(db, config, ownerOnly, notifications, autoMail = t
       );
       await db.prepare('UPDATE appointments SET status=? WHERE id=?').run(input.status, id);
       const row = await db.prepare('SELECT * FROM booking_packages WHERE id=?').get(a.package_id);
-      if (input.status === 'cancelled')
+      if (input.status === 'cancelled') {
+        await notifyAppointment(db, id, 'cancelled', randomUUID());
         await queueBookingMail(
           db,
           config,
           row,
           'Vanina canceló tu turno. Contactanos para coordinar otra fecha.',
         );
+      }
     });
     res.json({ ok: true });
     drain();

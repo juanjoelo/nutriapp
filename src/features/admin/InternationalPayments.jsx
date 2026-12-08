@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
-import { PayPalSetupGuide, PrexSetupGuide } from './PaymentSetupGuides.jsx';
+import { PayPalSetupGuide, PrexSetupGuide, PaymentProviderLinks } from './PaymentSetupGuides.jsx';
 
 const money = (p) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: p.currency }).format(
@@ -243,18 +243,26 @@ export function InternationalPayments() {
                   Cobros en USD, sujetos a disponibilidad de PayPal en el país del paciente. Se
                   valida el importe y la cuenta receptora antes de registrar el pago.
                 </p>
-                {!data.paypal.canConnect && (
-                  <p className="setup-notice">
-                    Falta la configuración inicial de HTTPS y cifrado del servidor.
+                {!data.paypal.connected && (
+                  <p>
+                    Juan puede preparar la conexión con vos. Solo necesitás ingresar a tu cuenta
+                    PayPal y completar las verificaciones que te solicite. Las claves de la
+                    aplicación se configuran una sola vez.
                   </p>
                 )}
-                <PayPalSetupGuide />
+                {!data.paypal.canConnect && (
+                  <p className="setup-notice">
+                    Juan debe terminar la preparación del servidor antes de conectar PayPal.
+                  </p>
+                )}
                 <details>
                   <summary>
                     {data.paypal.connected
-                      ? 'Actualizar conexión PayPal'
-                      : 'Conectar cuenta PayPal'}
+                      ? 'Revisar configuración PayPal · con Juan'
+                      : 'Preparación técnica de PayPal · para Juan'}
                   </summary>
+                  <PaymentProviderLinks provider="paypal" />
+                  <PayPalSetupGuide />
                   <p>
                     Ingresá las credenciales de una aplicación de tu cuenta PayPal desde{' '}
                     <a
@@ -358,6 +366,10 @@ export function InternationalPayments() {
                 <p>
                   Para pacientes con Prex Uruguay. El dinero se envía a la cuenta Prex Argentina de
                   Vanina; la recepción se confirma manualmente.
+                </p>
+                <p>
+                  Para dejarlo preparado, compartile a Juan únicamente tu nombre completo de titular
+                  y número de cuenta Prex Argentina. No necesita tu contraseña ni acceso a la app.
                 </p>
                 <PrexSetupGuide />
                 <form

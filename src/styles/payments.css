@@ -90,6 +90,7 @@
   border-radius: 10px;
   background: var(--sage);
 }
+.payment-setup-guide > summary,
 .payment-provider .payment-setup-guide > summary {
   display: flex;
   gap: 0.7rem;
@@ -98,6 +99,39 @@
   font-weight: 600;
   color: var(--forest);
   list-style: none;
+  cursor: pointer;
+}
+.payment-guide-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+.payment-guide-links .button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.payment-guide-content code {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.payment-guide-value {
+  display: block;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  user-select: all;
+}
+.payment-guide-fields dt {
+  font-weight: 600;
+  margin-top: 0.75rem;
+}
+.payment-guide-fields dd {
+  margin: 0.25rem 0 1rem;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
 }
 .payment-setup-guide > summary::-webkit-details-marker {
   display: none;

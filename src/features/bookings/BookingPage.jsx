@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { CalendarDays, Clock, CheckCircle2 } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { ConsultationPayment, paymentMoney } from './ConsultationPayment.jsx';
+import { bookingWhatsApp } from '../../lib/contact.js';
 
 export const dateValue = (time = Date.now()) =>
   new Intl.DateTimeFormat('en-CA', {
@@ -170,6 +171,9 @@ export function BookingPage() {
         {data?.market.source === 'inspection' && (
           <p className="setup-notice">Vista de prueba para Argentina · sin cobros reales.</p>
         )}
+        {data?.market.source === 'local' && (
+          <p className="setup-notice">Vista local · precios y medios de pago para Argentina.</p>
+        )}
       </div>
       {error && (
         <p className="error" role="alert">
@@ -191,8 +195,8 @@ export function BookingPage() {
             {result.service.name} · {fullDate(result.appointments[0].starts)}
           </p>
           <p>
-            Guardá este enlace privado para consultar, reprogramar o cancelar tus turnos sin crear
-            una cuenta.
+            Guardá este enlace privado para consultar tus turnos sin crear una cuenta. Para cambiar
+            o cancelar, coordiná directamente con Vanina por WhatsApp.
           </p>
           {result.paymentStatus !== 'paid' && (
             <p>
@@ -202,7 +206,7 @@ export function BookingPage() {
             </p>
           )}
           <Link className="button primary" to={'/turnos/mi-reserva#' + result.token}>
-            Ver y gestionar mi reserva
+            Ver mi reserva
           </Link>
           <ConsultationPayment
             token={result.token}
@@ -320,8 +324,9 @@ export function BookingPage() {
                         Acepto que mis datos se usen para gestionar esta reserva y sus avisos.
                       </label>
                       <p className="muted">
-                        Podés cambiar o cancelar con al menos {data.settings.cancellationHours}{' '}
-                        horas de anticipación.{' '}
+                        Los cambios y cancelaciones se coordinan directamente con Vanina por
+                        WhatsApp, con al menos {data.settings.cancellationHours} horas de
+                        anticipación.{' '}
                         {service.sessions > 1
                           ? 'Reservás la primera consulta; las siguientes se coordinan desde tu enlace privado.'
                           : ''}{' '}
@@ -363,7 +368,7 @@ export function ManageBookingPage() {
         .catch((e) => setError(e.message));
     else setError('Abrí el enlace privado que recibiste al reservar.');
   }, [token]);
-  async function change(action, appointmentId) {
+  async function reserveNext() {
     setBusy(true);
     setError('');
     try {
@@ -372,9 +377,8 @@ export function ManageBookingPage() {
           method: 'POST',
           body: {
             token,
-            action,
-            ...(appointmentId ? { appointmentId } : {}),
-            ...(action !== 'cancel' ? { starts } : {}),
+            action: 'next',
+            starts,
           },
         }),
       );
@@ -393,7 +397,7 @@ export function ManageBookingPage() {
     no_show: 'Ausente',
     pending_payment: 'Pendiente de pago · sin confirmar',
     expired: 'Plazo de pago vencido',
-    payment_review: 'Pago recibido · elegí otro horario',
+    payment_review: 'Pago recibido · coordiná el horario con Vanina',
   };
   return (
     <section className="shell section booking-page">
@@ -449,33 +453,24 @@ export function ManageBookingPage() {
                 )}
                 {a.status === 'payment_review' && (
                   <p>
-                    El pago está registrado, pero el horario ya no está disponible. Elegí otro
-                    usando tu pack, sin pagar nuevamente.
+                    El pago está registrado, pero el horario ya no está disponible. Contactá a
+                    Vanina por WhatsApp para coordinar otra fecha, sin pagar nuevamente.
                   </p>
                 )}
-                {a.status === 'confirmed' && (
+                {['confirmed', 'payment_review'].includes(a.status) && (
                   <div className="merch-actions">
-                    <button
+                    <p>
+                      Para cambiar o cancelar este turno, hablá directamente con Vanina. El horario
+                      se conserva hasta que ella registre el cambio.
+                    </p>
+                    <a
                       className="button secondary"
-                      disabled={busy}
-                      onClick={() => {
-                        setEditing(a.id);
-                        setDate(dateValue(a.starts));
-                      }}
+                      href={bookingWhatsApp(data.customer.name, fullDate(a.starts))}
+                      target="_blank"
+                      rel="noreferrer"
                     >
-                      Cambiar horario
-                    </button>
-                    <details>
-                      <summary>Cancelar turno</summary>
-                      <p>Se liberará este horario.</p>
-                      <button
-                        className="button secondary"
-                        disabled={busy}
-                        onClick={() => change('cancel', a.id)}
-                      >
-                        Confirmar cancelación
-                      </button>
-                    </details>
+                      Coordinar por WhatsApp
+                    </a>
                   </div>
                 )}
               </article>
@@ -495,25 +490,15 @@ export function ManageBookingPage() {
             )}
           {editing && (
             <div className="panel booking-reschedule">
-              <h2>{editing === 'next' ? 'Tu próxima consulta' : 'Elegí otro horario'}</h2>
+              <h2>Tu próxima consulta</h2>
               <SlotPicker
                 token={token}
-                appointmentId={editing === 'next' ? undefined : editing}
                 date={date}
                 onDate={setDate}
                 selected={starts}
                 onSelect={setStarts}
               />
-              <button
-                className="button primary"
-                disabled={busy || !starts}
-                onClick={() =>
-                  change(
-                    editing === 'next' ? 'next' : 'reschedule',
-                    editing === 'next' ? undefined : editing,
-                  )
-                }
-              >
+              <button className="button primary" disabled={busy || !starts} onClick={reserveNext}>
                 Guardar horario
               </button>
             </div>

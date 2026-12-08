@@ -400,32 +400,91 @@ function BookingShare({ url }) {
   );
 }
 
-function Agenda() {
+function RescheduleForm({ appointment, busy, onSave }) {
+  const [starts, setStarts] = useState(
+    dateValue(appointment.starts) + 'T' + timeLabel(appointment.starts),
+  );
+  return (
+    <details className="booking-reschedule">
+      <summary>Modificar fecha y horario</summary>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void onSave('/admin/bookings/' + appointment.id + '/reschedule', 'POST', {
+            starts: toTime(starts),
+            expectedStarts: appointment.starts,
+          });
+        }}
+      >
+        <p>
+          Registrá el horario acordado por WhatsApp. Conserva el pago y la consulta del pack. Puede
+          ser una excepción a tu disponibilidad habitual; no puede superponerse con otro turno o
+          bloqueo.
+        </p>
+        <label>
+          Nueva fecha y hora (Argentina)
+          <input
+            type="datetime-local"
+            required
+            value={starts}
+            step="60"
+            onChange={(e) => setStarts(e.target.value)}
+          />
+        </label>
+        <button className="button primary" disabled={busy}>
+          {busy ? 'Guardando…' : 'Guardar nuevo horario'}
+        </button>
+      </form>
+    </details>
+  );
+}
+
+function Agenda({ appointmentId, onClear }) {
   const [from, setFrom] = useState(dateValue),
     [to, setTo] = useState(() => dateValue(Date.now() + 30 * 86400000)),
     [data, setData] = useState(null),
     [error, setError] = useState(''),
     [search, setSearch] = useState(''),
+    [query, setQuery] = useState(''),
+    [page, setPage] = useState(1),
+    [message, setMessage] = useState(''),
+    [scope, setScope] = useState('pending'),
+    [now, setNow] = useState(Date.now),
     [status, setStatus] = useState('all'),
     [view, setView] = useState('list'),
     [busy, setBusy] = useState(false),
     [revision, setRevision] = useState(0);
   useEffect(() => {
+    const timer = setTimeout(() => {
+      setQuery(search.trim());
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [search]);
+  useEffect(() => {
     const controller = new AbortController();
     setError('');
     setData(null);
-    api('/admin/bookings?' + new URLSearchParams({ from, to }), { signal: controller.signal })
+    api(
+      '/admin/bookings?' +
+        new URLSearchParams(
+          appointmentId ? { id: appointmentId } : query ? { q: query, page, status } : { from, to },
+        ),
+      { signal: controller.signal },
+    )
       .then(setData)
       .catch((e) => {
         if (!controller.signal.aborted) setError(e.message);
       });
     return () => controller.abort();
-  }, [from, to, revision]);
+  }, [from, to, revision, appointmentId, query, page, status]);
   async function mutate(path, method, body) {
     setBusy(true);
     setError('');
+    setMessage('');
     try {
       await api(path, { method, body });
+      setMessage('Cambio guardado en la agenda.');
       setRevision((n) => n + 1);
     } catch (e) {
       setError(e.message);
@@ -433,12 +492,31 @@ function Agenda() {
       setBusy(false);
     }
   }
+  // One local timer at the next appointment end; no polling or database writes.
+  useEffect(() => {
+    const nextEnd = Math.min(
+      ...(data?.appointments || []).map((a) => a.ends).filter((end) => end > now),
+    );
+    const refreshClock = () => setNow(Date.now());
+    const timer = Number.isFinite(nextEnd)
+      ? setTimeout(refreshClock, Math.min(Math.max(nextEnd - Date.now() + 1, 1), 2147483647))
+      : null;
+    const onVisible = () => {
+      if (!document.hidden) refreshClock();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [data, now]);
   const rows = (data?.appointments || []).filter(
     (a) =>
-      (status === 'all' || a.status === status) &&
-      [a.customer.name, a.customer.email, a.customer.phone, a.service.name].some((v) =>
-        v.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
-      ),
+      (appointmentId || status === 'all' || a.status === status) &&
+      (appointmentId ||
+        query ||
+        scope === 'all' ||
+        (a.ends > now && ['confirmed', 'pending_payment', 'payment_review'].includes(a.status))),
   );
   const groups = Object.groupBy(rows, (a) => dateValue(a.starts));
   const days = [];
@@ -463,7 +541,7 @@ function Agenda() {
           {a.customer.phone}
         </p>
       </div>
-      <details>
+      <details open={appointmentId === a.id ? true : undefined}>
         <summary>Ver detalles y acciones</summary>
         <p>
           {fullDate(a.starts)} a {timeLabel(a.ends)}
@@ -489,6 +567,9 @@ function Agenda() {
         >
           {a.payment_status === 'paid' ? 'Marcar pago pendiente' : 'Registrar pago recibido'}
         </button>
+        {['confirmed', 'payment_review'].includes(a.status) && (
+          <RescheduleForm key={a.id + a.starts} appointment={a} busy={busy} onSave={mutate} />
+        )}
         {a.status === 'confirmed' && (
           <div className="merch-actions">
             {a.starts <= Date.now() && (
@@ -529,117 +610,222 @@ function Agenda() {
   );
   return (
     <>
-      <div className="booking-toolbar">
-        <label>
-          Desde
-          <input
-            type="date"
-            value={from}
-            onChange={(e) => {
-              if (e.target.value) setFrom(e.target.value);
-            }}
-          />
-        </label>
-        <label>
-          Hasta
-          <input
-            type="date"
-            value={to}
-            onChange={(e) => {
-              if (e.target.value) setTo(e.target.value);
-            }}
-          />
-        </label>
-        <label>
-          Buscar reserva
-          <input
-            type="search"
-            placeholder="Nombre, email, teléfono o servicio"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </label>
-        <label>
-          Estado
-          <select value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="all">Todos</option>
-            {Object.entries(states).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <div className="merch-actions">
-        <button
-          className="button secondary"
-          aria-pressed={view === 'list'}
-          onClick={() => setView('list')}
-        >
-          <List size={18} />
-          Lista
-        </button>
-        <button
-          className="button secondary"
-          aria-pressed={view === 'calendar'}
-          onClick={() => setView('calendar')}
-        >
-          <CalendarDays size={18} />
-          Calendario
-        </button>
-        <a className="button primary" href="/turnos" target="_blank" rel="noreferrer">
-          <Plus size={18} />
-          Agendar reserva
-        </a>
-        <button className="text-link" onClick={() => setRevision((n) => n + 1)}>
-          Actualizar
-        </button>
-      </div>
-      <details className="panel booking-block-form">
-        <summary>Bloquear un horario</summary>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            void mutate('/admin/bookings/blocks', 'POST', {
-              starts: toTime(f.get('from')),
-              ends: toTime(f.get('to')),
-              reason: f.get('reason'),
-            });
-          }}
-        >
-          <p>El bloqueo evita nuevas reservas. Los turnos existentes deben revisarse antes.</p>
-          <div className="booking-form-grid">
-            <label>
-              Desde (Argentina)
-              <input type="datetime-local" name="from" required />
-            </label>
-            <label>
-              Hasta (Argentina)
-              <input type="datetime-local" name="to" required />
-            </label>
-            <label>
-              Motivo interno
-              <input name="reason" maxLength={200} />
-            </label>
-          </div>
-          <button className="button primary" disabled={busy}>
-            Guardar bloqueo
+      {appointmentId && (
+        <div className="setup-notice">
+          <p>Turno abierto desde una notificación. Se muestra su estado actual.</p>
+          <button className="button secondary" onClick={onClear}>
+            Volver a la agenda completa
           </button>
-        </form>
-      </details>
+        </div>
+      )}
+      {!appointmentId && (
+        <div className="merch-tabs" role="group" aria-label="Turnos por atender e historial">
+          {[
+            ['pending', 'Pendientes'],
+            ['all', 'Todos e historial'],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              className={scope === id ? 'button primary' : 'button secondary'}
+              aria-pressed={scope === id}
+              disabled={Boolean(query)}
+              onClick={() => {
+                setScope(id);
+                setStatus('all');
+                setFrom(dateValue(Date.now() - (id === 'all' ? 30 : 0) * 86400000));
+                setTo(dateValue(Date.now() + 30 * 86400000));
+                setNow(Date.now());
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {!appointmentId && !query && (
+        <p className="muted">
+          {scope === 'pending'
+            ? 'Se muestran turnos por atender y en curso. Al terminar su horario salen de esta vista y se conservan en el historial.'
+            : 'Incluye turnos anteriores, futuros y cancelados. Ajustá las fechas para consultar otro período.'}
+        </p>
+      )}
+      {!appointmentId && (
+        <div className="booking-toolbar">
+          <label>
+            Desde
+            <input
+              type="date"
+              disabled={Boolean(query)}
+              value={from}
+              onChange={(e) => {
+                if (e.target.value) setFrom(e.target.value);
+              }}
+            />
+          </label>
+          <label>
+            Hasta
+            <input
+              type="date"
+              disabled={Boolean(query)}
+              value={to}
+              onChange={(e) => {
+                if (e.target.value) setTo(e.target.value);
+              }}
+            />
+          </label>
+          <label>
+            Buscar paciente
+            <input
+              type="search"
+              placeholder="Nombre, apellido, email o teléfono"
+              value={search}
+              maxLength={100}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setView('list');
+              }}
+            />
+          </label>
+          <label>
+            Estado
+            <select
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="all">Todos</option>
+              {Object.entries(states).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      {!appointmentId && query && (
+        <p role="status">
+          Buscando en todas las fechas, incluyendo turnos anteriores y futuros.{' '}
+          <button
+            className="text-link"
+            onClick={() => {
+              setSearch('');
+              setQuery('');
+              setPage(1);
+            }}
+          >
+            Limpiar búsqueda
+          </button>
+        </p>
+      )}
+      {!appointmentId && (
+        <div className="merch-actions">
+          <button
+            className="button secondary"
+            aria-pressed={view === 'list'}
+            onClick={() => setView('list')}
+          >
+            <List size={18} />
+            Lista
+          </button>
+          <button
+            className="button secondary"
+            aria-pressed={view === 'calendar'}
+            disabled={Boolean(query)}
+            onClick={() => setView('calendar')}
+          >
+            <CalendarDays size={18} />
+            Calendario
+          </button>
+          <a className="button primary" href="/turnos" target="_blank" rel="noreferrer">
+            <Plus size={18} />
+            Agendar reserva
+          </a>
+          <button className="text-link" onClick={() => setRevision((n) => n + 1)}>
+            Actualizar
+          </button>
+        </div>
+      )}
+      {!appointmentId && (
+        <details className="panel booking-block-form">
+          <summary>Bloquear un horario</summary>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              void mutate('/admin/bookings/blocks', 'POST', {
+                starts: toTime(f.get('from')),
+                ends: toTime(f.get('to')),
+                reason: f.get('reason'),
+              });
+            }}
+          >
+            <p>El bloqueo evita nuevas reservas. Los turnos existentes deben revisarse antes.</p>
+            <div className="booking-form-grid">
+              <label>
+                Desde (Argentina)
+                <input type="datetime-local" name="from" required />
+              </label>
+              <label>
+                Hasta (Argentina)
+                <input type="datetime-local" name="to" required />
+              </label>
+              <label>
+                Motivo interno
+                <input name="reason" maxLength={200} />
+              </label>
+            </div>
+            <button className="button primary" disabled={busy}>
+              Guardar bloqueo
+            </button>
+          </form>
+        </details>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
+        </p>
+      )}
+      {message && (
+        <p role="status" className="success">
+          {message}
         </p>
       )}
       {!data && !error && <p role="status">Cargando agenda…</p>}
       {data && (
         <>
           <p>
-            {rows.length} reserva{rows.length !== 1 ? 's' : ''} en este período.
+            {appointmentId
+              ? rows.length
+                ? 'Turno seleccionado.'
+                : 'Este turno ya no está disponible.'
+              : query
+                ? `${data.total} reservas encontradas en todas las fechas.`
+                : `${rows.length} reserva${rows.length !== 1 ? 's' : ''} en este período.`}
           </p>
+          {data.pages > 1 && (
+            <nav className="merch-actions" aria-label="Páginas de pacientes">
+              <button
+                className="button secondary"
+                disabled={data.page <= 1}
+                onClick={() => setPage(data.page - 1)}
+              >
+                Anterior
+              </button>
+              <span>
+                Página {data.page} de {data.pages}
+              </span>
+              <button
+                className="button secondary"
+                disabled={data.page >= data.pages}
+                onClick={() => setPage(data.page + 1)}
+              >
+                Siguiente
+              </button>
+            </nav>
+          )}
           {view === 'list' ? (
             <div className="agenda-list">
               {Object.entries(groups).map(([day, appointments]) => (
@@ -709,7 +895,7 @@ function Agenda() {
   );
 }
 
-export function BookingsPanel() {
+export function BookingsPanel({ appointmentId, onClear }) {
   const [data, setData] = useState(null),
     [tab, setTab] = useState('agenda'),
     [error, setError] = useState('');
@@ -756,7 +942,7 @@ export function BookingsPanel() {
             </p>
           )}
           {tab === 'agenda' ? (
-            <Agenda />
+            <Agenda appointmentId={appointmentId} onClear={onClear} />
           ) : tab === 'horarios' ? (
             <ScheduleEditor
               settings={data.settings}

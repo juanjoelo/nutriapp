@@ -1,5 +1,13 @@
+import { prepareUpload } from './upload-image.js';
+
 export async function api(path, options = {}) {
   const isForm = options.body instanceof FormData;
+  if (isForm && path === '/admin/uploads' && options.body.has('image')) {
+    const form = new FormData();
+    for (const [name, value] of options.body.entries())
+      form.append(name, name === 'image' ? await prepareUpload(value) : value);
+    options = { ...options, body: form };
+  }
   const response = await fetch('/api' + path, {
     credentials: 'same-origin',
     ...options,

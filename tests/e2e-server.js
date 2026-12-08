@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { createApp } from '../server/app.js';
 import { readConfig } from '../server/config.js';
 import { hashPassword } from '../server/auth.js';
+import { notifyOrderPaid, notifyAppointment } from '../server/admin-inbox.js';
 if (process.env.NODE_ENV !== 'test') throw new Error('Test server requires NODE_ENV=test');
 const dir = mkdtempSync(path.join(tmpdir(), 'vanina-e2e-'));
 const config = readConfig({
@@ -13,12 +14,24 @@ const config = readConfig({
   OWNER_EMAIL: 'owner@example.test',
   APP_URL: 'http://127.0.0.1:4173',
   COUNTRY_EDGE_KEY: 'isolated-browser-country-fixture-key-123456',
+  SHIPPING_ENCRYPTION_KEY: 'b'.repeat(64),
 });
 const { app, db } = await createApp(config, {
   // All browser scenarios share one loopback address and run much faster than a person.
   // Production entrypoints never provide these fixture overrides.
   apiRateLimit: 10000,
   authRateLimit: 100,
+  correoFetch: async (url, options) => ({
+    ok: true,
+    json: async () =>
+      url.endsWith('/token')
+        ? { token: 'browser-only-token' }
+        : {
+            customerId: JSON.parse(options.body).customerId,
+            rates: [{ deliveredType: 'D', price: 4200, productName: 'Paq.ar fixture' }],
+            validTo: new Date(Date.now() + 600000).toISOString(),
+          },
+  }),
   mail: {
     async send() {},
   },
@@ -114,6 +127,61 @@ for (let i = 0; i < 2; i++) {
       'paid',
       Date.now(),
     );
+  await notifyOrderPaid(db, await db.prepare('SELECT * FROM orders WHERE id=?').get(id));
+}
+const packId = randomUUID(),
+  appointmentId = randomUUID(),
+  starts = Date.now() + 120 * 86400000;
+await db
+  .prepare(
+    'INSERT INTO booking_packages(id,token_hash,request_key,service_id,service,customer,created,payment_status) VALUES(?,?,?,?,?,?,?,?)',
+  )
+  .run(
+    packId,
+    randomUUID(),
+    randomUUID(),
+    randomUUID(),
+    JSON.stringify({ name: 'Consulta de prueba', duration: 30, sessions: 1 }),
+    JSON.stringify({
+      name: 'Paciente de notificación',
+      email: 'patient@example.test',
+      phone: '1111111111',
+    }),
+    Date.now(),
+    'paid',
+  );
+await db
+  .prepare(
+    "INSERT INTO appointments(id,package_id,starts,ends,created,status) VALUES(?,?,?,?,?,'confirmed')",
+  )
+  .run(appointmentId, packId, starts, starts + 1800000, Date.now());
+await notifyAppointment(db, appointmentId, 'confirmed');
+for (const [name, endOffset] of [
+  ['Paciente ya finalizó', -60000],
+  ['Paciente por finalizar', 180000],
+]) {
+  const testPack = randomUUID(),
+    testAppointment = randomUUID(),
+    ends = Date.now() + endOffset;
+  await db
+    .prepare(
+      'INSERT INTO booking_packages(id,token_hash,request_key,service_id,service,customer,created,payment_status) VALUES(?,?,?,?,?,?,?,?)',
+    )
+    .run(
+      testPack,
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+      JSON.stringify({ name: 'Consulta de prueba', duration: 30, sessions: 1 }),
+      JSON.stringify({ name, email: 'agenda@example.test', phone: '1111111111' }),
+      Date.now(),
+      'paid',
+    );
+  await db
+    .prepare(
+      "INSERT INTO appointments(id,package_id,starts,ends,created,status) VALUES(?,?,?,?,?,'confirmed')",
+    )
+    .run(testAppointment, testPack, ends - 1800000, ends, Date.now());
 }
 const server = app.listen(4173, '127.0.0.1');
 for (const signal of ['SIGINT', 'SIGTERM'])

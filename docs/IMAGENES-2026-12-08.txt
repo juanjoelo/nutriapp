@@ -1,0 +1,22 @@
+Actualización de imágenes — 8 de diciembre de 2026
+
+Herramienta: editor de imágenes integrado (image_gen), usando referencias locales.
+
+PORTADA
+Origen: C:/Users/acer/Desktop/ejemplo plato sano.jpg
+Destino: src/imagenes/portada-plato.png
+Web: /images/portada-plato.webp, generado durante npm run build.
+Edición solicitada: mejorar nitidez y resolución de la foto del plato con salmón,
+palta, huevos, tomates, pepino, aceitunas y hojas verdes, conservando composición
+y alimentos. La mejora con IA reconstruye detalles de la referencia pequeña.
+
+LOGO VIDA PLENA
+Origen: exec-10755987-1202-41c6-ae71-c2ac9356c921.png, imagen del usuario.
+Destino: public/brands/vida-plena.png
+Edición solicitada: trasladar el texto VIDA PLENA aproximadamente 25 píxeles
+hacia la izquierda para igualar ópticamente los espacios desde la V y la A
+hasta el borde interior del círculo. Conservar tipografía, tamaño, emblema,
+colores, círculo y fondo; no agregar elementos.
+
+Verificación: build de producción y revisión visual a 390 y 1440 píxeles,
+con ambas imágenes decodificadas, sin errores JavaScript ni desborde horizontal.

@@ -5,6 +5,7 @@
     "entry": "src/main.jsx",
     "routes": "src/App.jsx",
     "layout": "src/components/SiteLayout.jsx",
+    "brand": "public/brands/vanina-alaniz.svg (outlined lettering with original public/LOGO-VANI.ico sun embedded unchanged), vanina-guard.svg and vanina-flourish.svg",
     "home": "src/pages/HomePage.jsx",
     "shop": "src/features/shop",
     "productDetail": "src/features/shop/ProductPage.jsx (/tienda/:id)",
@@ -16,13 +17,16 @@
     "campaignHistory": "src/features/admin/MerchandisingHistory.jsx",
     "bookings": "src/features/bookings/BookingPage.jsx + src/features/admin/BookingsPanel.jsx",
     "paymentConnection": "src/features/admin/PaymentsPanel.jsx",
+    "shippingConnection": "src/features/admin/ShippingConnection.jsx inside OrdersPanel",
     "paymentHistory": "src/features/admin/PaymentHistory.jsx + InternationalPayments.jsx",
     "consultationPayments": "src/features/bookings/ConsultationPayment.jsx",
     "owner": "src/features/admin",
+    "notifications": "src/features/admin/NotificationsPanel.jsx; /admin?section=notificaciones; direct order/appointment links",
     "styles": "src/styles"
   },
   "backend": {
     "entry": "server/index.js",
+    "vercel": "api/handler.js + server/vercel-runtime.js + vercel.json (Vite static files and one Express Function)",
     "http": "server/app.js",
     "configuration": "server/config.js",
     "persistence": "server/database.js",
@@ -34,16 +38,18 @@
     "pricingAndCampaigns": "server/merchandising.js",
     "checkout": "server/commerce.js",
     "paymentConnection": "server/payment-connection.js (OAuth, encrypted credentials, refresh)",
+    "shippingConnection": "server/shipping-connection.js (owner-only API configuration, verified quote, AES-256-GCM credentials, explicit disconnect)",
     "paymentHistory": "server/payment-history.js (owner-only Mercado Pago search)",
     "consultationPayments": "server/consultation-payments.js + server/integrations/paypal.js",
-    "countrySuggestion": "server/payment-country.js + server/booking-market.js (automatic trusted-edge market, fixed AR in local inspection only)",
-    "bookings": "server/bookings.js + server/booking-payment-state.js (30-minute unpaid holds, payment confirmation, availability, packs, private guest links, email outbox)",
+    "countrySuggestion": "server/payment-country.js + server/booking-market.js (Vercel country header in Vercel production runtime or authenticated Cloudflare edge; AR preview only on non-production loopback)",
+    "bookings": "server/bookings.js + server/booking-payment-state.js (30-minute unpaid holds, payment confirmation, availability, packs, private read/next-session links, WhatsApp coordination, owner-only rescheduling and all-date patient search, email outbox)",
     "dashboard": "server/admin.js",
+    "ownerInbox": "server/admin-inbox.js; transactionally records verified sales, confirmed appointments and owner booking changes independently of email",
     "providers": "server/integrations",
     "countryEdge": "scripts/country-edge-worker.js (deployment pending)"
   },
   "data": {
-    "engine": "SQLite local or Supabase PostgreSQL; one API process",
+    "engine": "SQLite local or Supabase PostgreSQL; shared database across Vercel instances",
     "directory": "DATA_DIR, default ./data; excluded from git",
     "tables": [
       "owner",
@@ -68,16 +74,22 @@
       "booking_notifications",
       "international_payment_settings",
       "paypal_accounts",
-      "consultation_payments"
+      "consultation_payments",
+      "rate_limits",
+      "admin_inbox",
+      "shipping_account"
     ],
     "media": "DATA_DIR/uploads locally; Supabase Storage bucket in cloud mode",
-    "cloudSetup": "docs/SUPABASE.md + supabase/migrations/001_store.sql + 002_bookings_payments.sql + 003_consultation_payments.sql"
+    "cloudSetup": "docs/SUPABASE.md + supabase/migrations/001_store.sql through 006_shipping_account.sql + supabase/runtime-role.sql"
   },
   "security": {
     "roles": ["public storefront", "single configured owner"],
-    "owner": "OWNER_EMAIL, no registration, owner-only email password recovery",
+    "owner": "Only OWNER_EMAIL: initial account creation via emailed 6-digit code, 10-minute expiry, HMAC in resets, shared attempt limits; password login and owner-only recovery links",
     "sessions": "hashed tokens, HttpOnly cookie, strict same-site, Secure in production",
     "mutations": "same-origin and custom-header validation",
+    "browser": "server/security-headers.js and vercel.json apply CSP and anti-framing to API and static HTML",
+    "rateLimits": "server/rate-limit-store.js: atomic durable HMAC-keyed auth/booking/public-write limits; no polling",
+    "databaseRole": "nutriapp_runtime: explicit business DML/RLS policies; no DDL, role management, RLS bypass or migration writes",
     "payments": "server-side prices, stored quote, signed webhook, API payment verification"
   },
   "shipping": {

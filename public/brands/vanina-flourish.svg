@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="270" height="54" viewBox="0 0 270 54"><defs>
+<g id="leaf"><path d="M0 0C18-21 60-25 84 0C60 25 18 21 0 0Z" fill="currentColor"/>
+<path d="M9 0H73M23-10L33 0 23 10M41-13L52 0 41 13M59-10L68 0 59 10" fill="none" stroke="#FAFBF6" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g id="fan"><path d="M0 0A42 42 0 0 1 84 0A42 42 0 0 1 0 0Z" fill="currentColor"/>
+<g stroke="#FAFBF6" stroke-width="3.4" stroke-linecap="round"><path d="M42-6V-32M33-7L23-28M25-5L11-17M51-7L61-28M59-5L73-17"/><path transform="scale(1 -1)" d="M42-6V-32M33-7L23-28M25-5L11-17M51-7L61-28M59-5L73-17"/></g></g>
+<g id="seed"><ellipse cx="0" cy="0" rx="4" ry="7" fill="currentColor"/></g>
+</defs><g color="#08744E"><use href="#leaf" transform="translate(4 29) rotate(-10) scale(.85)"/></g><g color="#8E3B91"><use href="#fan" transform="translate(100 27) scale(.55)"/></g><g color="#D94A80"><use href="#leaf" transform="translate(169 27) rotate(8) scale(.7)"/></g><circle cx="254" cy="27" r="4" fill="#E9B344"/></svg>

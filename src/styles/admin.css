@@ -67,11 +67,36 @@
   top: 0;
   height: 100vh;
   overflow-y: auto;
+  scrollbar-width: none;
   padding: 35px 24px;
   background: #fff;
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
+  background-image: url('/brands/vanina-guard.svg');
+  background-repeat: round no-repeat;
+  background-position: top center;
+  background-size: auto 24px;
+}
+.admin-sidebar::-webkit-scrollbar {
+  display: none;
+}
+.shipping-connection {
+  margin-block: 20px;
+}
+.shipping-connection > summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.shipping-connection form,
+.shipping-connection > details {
+  margin-block: 24px;
+}
+.shipping-connection li {
+  margin-bottom: 12px;
+}
+.admin-sidebar .brand-wordmark {
+  width: min(208px, 100%);
 }
 .admin-sidebar .brand > span {
   font-size: 1.5625rem;
@@ -807,4 +832,95 @@
   width: 45px;
   height: 45px;
   object-fit: cover;
+}
+.inbox-bell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0.5rem;
+  border: 1px solid #b8d2c3;
+  border-radius: 999px;
+  background: #f3f8f2;
+  color: #006b49;
+  cursor: pointer;
+  margin-left: auto;
+}
+.inbox-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.7rem;
+  min-height: 1.7rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 999px;
+  background: #f6d577;
+  color: #244b3b;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.inbox-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.inbox-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+.inbox-card {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin: 0;
+}
+.inbox-card.unread {
+  border-left: 4px solid #006b49;
+  background: #f3f8f2;
+}
+.inbox-card-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inbox-card h2 {
+  font-family: inherit;
+  font-size: 1.2rem;
+  margin: 0.6rem 0;
+}
+.inbox-card p {
+  margin: 0.5rem 0;
+}
+.inbox-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+.inbox-actions .text-button {
+  min-height: 44px;
+}
+@media (max-width: 700px) {
+  .inbox-card {
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .inbox-actions {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .inbox-actions .button {
+    width: 100%;
+  }
+  .admin-topbar {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
 }

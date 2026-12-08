@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Plus, Pencil, EyeOff, ImagePlus, X } from 'lucide-react';
 import { api, money } from '../../lib/api.js';
+import { searchText } from '../../lib/search.js';
 const blank = {
   name: '',
   description: '',
@@ -16,6 +17,7 @@ const blank = {
 };
 export function ProductsPanel() {
   const [products, setProducts] = useState([]),
+    [search, setSearch] = useState(''),
     [editing, setEditing] = useState(null),
     [error, setError] = useState(''),
     [message, setMessage] = useState(''),
@@ -123,6 +125,7 @@ export function ProductsPanel() {
     }
   }
   const field = (name, value) => setEditing((p) => ({ ...p, [name]: value }));
+  const visible = products.filter((p) => searchText(p.name).includes(searchText(search)));
   return (
     <div className="admin-content">
       <div className="admin-page-heading">
@@ -309,11 +312,33 @@ export function ProductsPanel() {
           </div>
         </form>
       )}
+      <div className="panel catalog-search">
+        <label>
+          Buscar producto por nombre
+          <input
+            type="search"
+            value={search}
+            maxLength={120}
+            placeholder="Ej.: aceite de coco"
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
+        {search && (
+          <button className="text-link" onClick={() => setSearch('')}>
+            Limpiar búsqueda
+          </button>
+        )}
+        {!loading && (
+          <p role="status">
+            {visible.length} de {products.length} productos · publicados y ocultos
+          </p>
+        )}
+      </div>
       {loading ? (
         <p>Cargando catálogo…</p>
       ) : (
         <div className="admin-product-grid">
-          {products.map((p) => (
+          {visible.map((p) => (
             <article className="panel admin-product" key={p.id}>
               <img src={p.image} alt={p.name} />
               <div>
@@ -337,6 +362,11 @@ export function ProductsPanel() {
               </div>
             </article>
           ))}
+          {!!products.length && !visible.length && (
+            <p className="panel" role="status">
+              No hay productos con ese nombre. Probá otra búsqueda.
+            </p>
+          )}
           {!products.length && !editing && (
             <div className="panel empty-state">
               <ImagePlus size={40} />

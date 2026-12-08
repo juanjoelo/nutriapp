@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   LayoutDashboard,
   Package,
@@ -8,6 +8,7 @@ import {
   ArrowUpRight,
   CreditCard,
   CalendarDays,
+  Bell,
 } from 'lucide-react';
 import { Brand } from '../../components/SiteLayout.jsx';
 import { api } from '../../lib/api.js';
@@ -18,6 +19,7 @@ import { OrdersPanel } from './OrdersPanel.jsx';
 import { MerchandisingPanel } from './MerchandisingPanel.jsx';
 import { PaymentsPanel } from './PaymentsPanel.jsx';
 import { BookingsPanel } from './BookingsPanel.jsx';
+import { NotificationsPanel, useInboxCount } from './NotificationsPanel.jsx';
 const tabs = [
   { id: 'resumen', label: 'Mi resumen', icon: LayoutDashboard },
   { id: 'pedidos', label: 'Pedidos y envíos', icon: Package },
@@ -25,14 +27,16 @@ const tabs = [
   { id: 'ofertas', label: 'Ofertas y ocasiones', icon: ShoppingBag },
   { id: 'pagos', label: 'Pagos', icon: CreditCard },
   { id: 'turnos', label: 'Turnos', icon: CalendarDays },
+  { id: 'notificaciones', label: 'Notificaciones', icon: Bell },
 ];
 export default function AdminPage() {
   const [user, setUser] = useState(null),
     [loading, setLoading] = useState(true),
-    [tab, setTab] = useState(
-      () => new URLSearchParams(window.location.search).get('section') || 'resumen',
-    ),
     [error, setError] = useState('');
+  const [params, setParams] = useSearchParams();
+  const tab = tabs.some((t) => t.id === params.get('section')) ? params.get('section') : 'resumen';
+  const setTab = (section) => setParams({ section });
+  const inbox = useInboxCount(Boolean(user));
   useEffect(() => {
     api('/auth/session')
       .then(setUser)
@@ -76,6 +80,9 @@ export default function AdminPage() {
             >
               <Icon size={19} />
               {label}
+              {id === 'notificaciones' && inbox.unread > 0 && (
+                <span className="inbox-count">{inbox.unread > 99 ? '99+' : inbox.unread}</span>
+              )}
             </button>
           ))}
         </nav>
@@ -95,6 +102,25 @@ export default function AdminPage() {
       <div className="admin-main">
         <header className="admin-topbar">
           <span>Tu espacio de gestión</span>
+          <button
+            className="inbox-bell"
+            onClick={() => {
+              setTab('notificaciones');
+              void inbox.refresh();
+            }}
+            aria-label={
+              'Notificaciones' +
+              (inbox.unavailable
+                ? ' · no se pudieron actualizar'
+                : ' · ' + inbox.unread + ' sin leer')
+            }
+          >
+            <Bell size={23} />
+            {inbox.unread > 0 && (
+              <span className="inbox-count">{inbox.unread > 99 ? '99+' : inbox.unread}</span>
+            )}
+            {inbox.unavailable && <span className="muted">Actualizar avisos</span>}
+          </button>
           <span className="owner-badge">
             <span>VA</span>Vanina · Administradora
           </span>
@@ -116,13 +142,32 @@ export default function AdminPage() {
         {tab === 'resumen' ? (
           <Dashboard onOrders={() => setTab('pedidos')} onProducts={() => setTab('productos')} />
         ) : tab === 'pedidos' ? (
-          <OrdersPanel />
+          <OrdersPanel
+            key={params.get('order') || 'all'}
+            orderId={params.get('order')}
+            onClear={() => setTab('pedidos')}
+          />
         ) : tab === 'ofertas' ? (
           <MerchandisingPanel />
         ) : tab === 'pagos' ? (
           <PaymentsPanel />
         ) : tab === 'turnos' ? (
-          <BookingsPanel />
+          <BookingsPanel
+            key={params.get('appointment') || 'all'}
+            appointmentId={params.get('appointment')}
+            onClear={() => setTab('turnos')}
+          />
+        ) : tab === 'notificaciones' ? (
+          <NotificationsPanel
+            onChange={inbox.refresh}
+            onNavigate={(target) =>
+              setParams(
+                target.type === 'order'
+                  ? { section: 'pedidos', order: target.id }
+                  : { section: 'turnos', appointment: target.id },
+              )
+            }
+          />
         ) : (
           <ProductsPanel />
         )}

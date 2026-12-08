@@ -1,6 +1,8 @@
 import express from 'express';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
+import { persistentRateLimit } from './rate-limit-store.js';
+import { contentSecurityPolicy, browserSecurityHeaders } from './security-headers.js';
 import path from 'node:path';
 import { ZodError } from 'zod';
 import { fileURLToPath } from 'node:url';
@@ -11,8 +13,9 @@ import { merchandisingRoutes } from './merchandising.js';
 import { historyRoutes } from './merchandising-history.js';
 import { commerceRoutes } from './commerce.js';
 import { adminRoutes } from './admin.js';
+import { adminInboxRoutes } from './admin-inbox.js';
 import { createMailer, createNotificationService } from './integrations/mail.js';
-import { createCorreo } from './integrations/correo.js';
+import { createShippingConnection } from './shipping-connection.js';
 import { createMercadoPago } from './integrations/mercadopago.js';
 import { assert } from './errors.js';
 import { createStorage } from './storage.js';
@@ -28,29 +31,38 @@ export async function createApp(config, overrides = {}) {
   const notifications = createNotificationService(db, config, mail);
   const ownerOnly = ownerMiddleware(db, config);
   const connection = createPaymentConnection(db, config, overrides.paymentFetch);
+  const shipping = createShippingConnection(
+    db,
+    config,
+    overrides.correoFetch,
+    overrides.inspectionPayments,
+  );
   const mp = overrides.mp || createMercadoPago(config, fetch, connection);
   const app = express();
   app.disable('x-powered-by');
   if (config.trustProxy) app.set('trust proxy', config.trustProxy);
   app.use(
     helmet({
-      contentSecurityPolicy: config.production
-        ? {
-            directives: {
-              imgSrc: [
-                "'self'",
-                'data:',
-                ...(config.storage.provider === 'supabase'
-                  ? [new URL(config.storage.url).origin]
-                  : []),
-              ],
-            },
-          }
-        : false,
+      contentSecurityPolicy: false,
       strictTransportSecurity: config.production ? undefined : false,
       crossOriginEmbedderPolicy: false,
     }),
   );
+  app.use((_req, res, next) => {
+    res.set(browserSecurityHeaders);
+    if (config.production)
+      res.set(
+        'Content-Security-Policy',
+        contentSecurityPolicy(
+          config.storage.provider === 'cloudinary'
+            ? 'https://res.cloudinary.com'
+            : config.storage.provider === 'supabase'
+              ? new URL(config.storage.url).origin
+              : '',
+        ),
+      );
+    next();
+  });
   app.use('/api', (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
@@ -80,10 +92,21 @@ export async function createApp(config, overrides = {}) {
       limit: overrides.apiRateLimit || 180,
       standardHeaders: 'draft-8',
       legacyHeaders: false,
-      skip: (req) => req.path === '/webhooks/mercadopago',
+      skip: (req) => req.path.startsWith('/webhooks/mercadopago'),
       message: {
         error: 'Demasiadas solicitudes. Intentá de nuevo en un minuto.',
       },
+    }),
+  );
+  app.use(
+    '/api',
+    persistentRateLimit(db, config, 'public-write', {
+      windowMs: 60 * 1000,
+      limit: 60,
+      skip: (req) =>
+        ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ||
+        /^\/(?:auth|admin|webhooks)(?:\/|$)/.test(req.path),
+      message: { error: 'Demasiadas solicitudes. Esperá un minuto antes de volver a intentar.' },
     }),
   );
   app.get('/api/health', (_req, res) =>
@@ -92,6 +115,8 @@ export async function createApp(config, overrides = {}) {
     }),
   );
   app.use('/api/auth', authRoutes(db, config, mail, ownerOnly, overrides.authRateLimit));
+  app.use('/api/admin/inbox', adminInboxRoutes(db, ownerOnly));
+  app.use('/api/admin/shipping/connection', shipping.routes(ownerOnly));
   app.use('/api', connection.routes(ownerOnly));
   app.use('/api', paymentHistoryRoutes(db, connection, ownerOnly, overrides.paymentHistoryFetch));
   const consultationPayments = consultationPaymentRoutes(
@@ -121,21 +146,29 @@ export async function createApp(config, overrides = {}) {
   app.use(
     '/api',
     commerceRoutes(db, config, {
-      correo: overrides.correo || createCorreo(config),
+      correo: overrides.correo || shipping,
       mp,
       notifications: overrides.disableAutoMail ? null : notifications,
     }),
   );
   app.use(
     '/api/admin',
-    adminRoutes(db, config, ownerOnly, notifications, !overrides.disableAutoMail, connection),
+    adminRoutes(
+      db,
+      config,
+      ownerOnly,
+      notifications,
+      !overrides.disableAutoMail,
+      connection,
+      shipping,
+    ),
   );
   app.use('/api', (_req, res) =>
     res.status(404).json({
       error: 'Recurso no encontrado.',
     }),
   );
-  if (config.storage.provider === 'supabase')
+  if (['supabase', 'cloudinary'].includes(config.storage.provider))
     app.get('/uploads/:filename', (req, res) => {
       const url = createStorage(config).publicUrl(req.params.filename);
       if (!url) return res.sendStatus(404);

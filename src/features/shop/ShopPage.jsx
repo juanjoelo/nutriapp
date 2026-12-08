@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
-import { Search, X, ArrowRight, Sprout, Truck, ShieldCheck, Leaf } from 'lucide-react';
+import { Search, X, ArrowRight, Sprout, Truck, ShieldCheck, Leaf, Instagram } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { useCart } from './CartContext.jsx';
 import { ProductCard } from './ProductCard.jsx';
@@ -16,6 +16,12 @@ export function ShopPage() {
     [category, setCategory] = useState('Todos'),
     [notice, setNotice] = useState('');
   const { add, items, count } = useCart();
+  useEffect(() => {
+    document.title = 'Vida Plena · Tienda de Vanina Alaniz';
+    return () => {
+      document.title = 'Vanina Alaniz · Nutrición integral';
+    };
+  }, []);
   async function load() {
     setLoading(true);
     setError('');
@@ -41,13 +47,34 @@ export function ShopPage() {
   return (
     <div className="shop-page">
       <div className="shop-heading shell">
-        <span className="eyebrow">ELEGIDOS PARA TU DÍA A DÍA</span>
-        <h1>
-          Bienestar que
-          <br />
-          <em>te acompaña.</em>
+        <h1 className="shop-brand-title">
+          <img
+            className="shop-brand-logo"
+            src="/brands/vida-plena.png"
+            alt="Vida Plena"
+            width="1254"
+            height="1254"
+            fetchPriority="high"
+          />
         </h1>
-        <p>Encontrá pequeños aliados para tus hábitos cotidianos.</p>
+        <div className="shop-heading-copy">
+          <span className="eyebrow">ELEGIDOS PARA TU DÍA A DÍA</span>
+          <h2>
+            Bienestar que
+            <br />
+            <em>te acompaña.</em>
+          </h2>
+          <p>Encontrá pequeños aliados para tus hábitos cotidianos.</p>
+          <a
+            className="text-link shop-instagram"
+            href="https://www.instagram.com/vidaplena_byvani/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Instagram size={20} aria-hidden="true" /> @vidaplena_byvani{' '}
+            <ArrowRight size={17} aria-hidden="true" />
+          </a>
+        </div>
       </div>
       <CampaignBanner campaign={campaign} />
       <div className="shell shop-toolbar">

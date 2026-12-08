@@ -8,10 +8,13 @@ import { accentText } from '../lib/colors.js';
 export function Brand() {
   return (
     <Link to="/" className="brand" aria-label="Vanina Alaniz, inicio">
-      <img className="brand-logo" src="/LOGO-VANI.ico" alt="" width="256" height="253" />
-      <span>
-        vanina alaniz<small>NUTRICIÓN INTEGRAL</small>
-      </span>
+      <img
+        className="brand-wordmark"
+        src="/brands/vanina-alaniz.svg"
+        alt="Vanina Alaniz · Lic. en Nutrición · MP. P4979"
+        width="420"
+        height="215"
+      />
     </Link>
   );
 }
@@ -72,10 +75,6 @@ export function SiteLayout() {
       <a className="skip-link" href="#contenido">
         Ir al contenido
       </a>
-      <div className="announcement">
-        {campaign?.announcement || 'Un espacio para nutrirte, conectar y volver a vos'}{' '}
-        <span>✦</span>
-      </div>
       <header className="site-header">
         <div className="shell header-inner">
           <Brand />
@@ -116,12 +115,14 @@ export function SiteLayout() {
             </button>
           </div>
         </div>
+        <div className="brand-ribbon" aria-hidden="true" />
       </header>
       <main id="contenido">
         {location.pathname === '/' && <CampaignBanner campaign={campaign} />}
         <Outlet context={{ campaign }} />
       </main>
       <footer id="contacto" className="site-footer">
+        <div className="brand-ribbon" aria-hidden="true" />
         <div className="shell footer-main">
           <div>
             <Brand />
@@ -138,7 +139,14 @@ export function SiteLayout() {
               target="_blank"
               rel="noreferrer"
             >
-              <Instagram size={17} /> Instagram <ArrowUpRight size={15} />
+              <Instagram size={17} /> Instagram de Vanina <ArrowUpRight size={15} />
+            </a>
+            <a
+              href="https://www.instagram.com/vidaplena_byvani/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Instagram size={17} /> Instagram de Vida Plena <ArrowUpRight size={15} />
             </a>
             <a href="https://wa.me/5492664588310" target="_blank" rel="noreferrer">
               Conversar por WhatsApp <ArrowUpRight size={15} />
@@ -147,7 +155,7 @@ export function SiteLayout() {
           <div>
             <span className="eyebrow">EXPLORÁ EL ESPACIO</span>
             <Link to="/#sobre-mi">Conocé a Vanina</Link>
-            <Link to="/tienda">Nuestra tienda</Link>
+            <Link to="/tienda">Vida Plena · Tienda</Link>
             <Link to="/turnos">Reservá tu consulta</Link>
           </div>
         </div>

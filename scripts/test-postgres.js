@@ -31,12 +31,25 @@ try {
     '-c',
     'CREATE ROLE anon; CREATE ROLE authenticated;',
   ]);
-  run(process.execPath, ['--test', 'tests/store.test.js', 'tests/bookings-payments.test.js'], {
-    env: {
-      ...process.env,
-      TEST_POSTGRES_URL: 'postgresql://' + process.env.USER + '@127.0.0.1:55439/postgres',
+  run(
+    process.execPath,
+    [
+      '--test',
+      'tests/store.test.js',
+      'tests/bookings-payments.test.js',
+      'tests/cloud-import.test.js',
+      'tests/security.test.js',
+      'tests/inbox.test.js',
+      'tests/owner-signup.test.js',
+      'tests/shipping-connection.test.js',
+    ],
+    {
+      env: {
+        ...process.env,
+        TEST_POSTGRES_URL: 'postgresql://' + process.env.USER + '@127.0.0.1:55439/postgres',
+      },
     },
-  });
+  );
 } finally {
   run(path.join(bin, 'pg_ctl'), ['-D', directory, '-m', 'fast', '-w', 'stop']);
 }

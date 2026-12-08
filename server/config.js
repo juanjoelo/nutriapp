@@ -16,10 +16,20 @@ export function readConfig(env = process.env) {
       url: env.SUPABASE_URL,
       key: env.SUPABASE_SECRET_KEY,
       bucket: env.SUPABASE_STORAGE_BUCKET || 'nutriapp-products',
+      cloudName: env.CLOUDINARY_CLOUD_NAME,
+      apiKey: env.CLOUDINARY_API_KEY,
+      apiSecret: env.CLOUDINARY_API_SECRET,
+      folder: env.CLOUDINARY_FOLDER || 'nutriapp-products',
     },
     ownerEmail: (env.OWNER_EMAIL || '').trim().toLowerCase(),
     trustProxy: Number(env.TRUST_PROXY_HOPS || 0),
-    geo: { edgeKey: env.COUNTRY_EDGE_KEY },
+    rateLimitSecret:
+      env.RATE_LIMIT_SECRET ||
+      (env.NODE_ENV !== 'production' ? 'local-development-rate-limit-key-only' : ''),
+    geo: {
+      edgeKey: env.COUNTRY_EDGE_KEY,
+      vercel: env.VERCEL === '1' && env.NODE_ENV === 'production',
+    },
     smtp: {
       host: env.SMTP_HOST,
       port: Number(env.SMTP_PORT || 587),
@@ -37,6 +47,7 @@ export function readConfig(env = process.env) {
       live: env.MP_LIVE_MODE === 'true',
     },
     correo: {
+      encryptionKey: env.SHIPPING_ENCRYPTION_KEY,
       production: env.CORREO_ENV === 'production',
       user: env.CORREO_API_USER,
       password: env.CORREO_API_PASSWORD,
@@ -50,13 +61,34 @@ export function readConfig(env = process.env) {
     },
   };
   const url = new URL(config.appUrl);
+  // Loopback preview has no public visitor IP. This is a display/payment market,
+  // not an authentication bypass or permission to simulate a successful payment.
+  config.geo.localCountry =
+    !config.production &&
+    env.VERCEL !== '1' &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+      ? 'AR'
+      : null;
   if (
-    !['sqlite', 'supabase'].includes(config.database.provider) ||
-    !['local', 'supabase'].includes(config.storage.provider)
+    !['sqlite', 'supabase', 'neon'].includes(config.database.provider) ||
+    !['local', 'supabase', 'cloudinary'].includes(config.storage.provider)
   )
     throw new Error('Invalid persistence provider');
-  if (config.database.provider === 'supabase' && !config.database.url)
+  if (config.database.provider !== 'sqlite' && !config.database.url)
     throw new Error('DATABASE_URL is required');
+  if (config.database.provider === 'neon') {
+    const host = new URL(config.database.url).hostname;
+    if (!host.endsWith('.neon.tech') || host.includes('-pooler.'))
+      throw new Error('Neon requires a direct connection for session advisory locks');
+  }
+  if (
+    config.storage.provider === 'cloudinary' &&
+    (!/^[a-z0-9_-]+$/.test(config.storage.cloudName || '') ||
+      !config.storage.apiKey ||
+      !config.storage.apiSecret ||
+      !/^[a-zA-Z0-9_-]+$/.test(config.storage.folder))
+  )
+    throw new Error('Cloudinary server configuration is required');
   if (config.storage.provider === 'supabase' && (!config.storage.url || !config.storage.key))
     throw new Error('Supabase Storage configuration is required');
   if (config.storage.provider === 'supabase' && new URL(config.storage.url).protocol !== 'https:')

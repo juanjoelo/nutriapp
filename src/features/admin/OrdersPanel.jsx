@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { PackageCheck, RefreshCw, Truck, Mail, ChevronDown } from 'lucide-react';
 import { api, money, date, paymentLabel } from '../../lib/api.js';
-export function OrdersPanel() {
+import { ShippingConnection } from './ShippingConnection.jsx';
+export function OrdersPanel({ orderId, onClear }) {
   const [filter, setFilter] = useState('pending'),
     [page, setPage] = useState(1),
     [data, setData] = useState(null),
@@ -12,7 +13,14 @@ export function OrdersPanel() {
     setBusy(true);
     setError('');
     try {
-      setData(await api('/admin/orders?filter=' + filter + '&page=' + page));
+      setData(
+        await api(
+          '/admin/orders?' +
+            (orderId
+              ? new URLSearchParams({ id: orderId })
+              : new URLSearchParams({ filter, page })),
+        ),
+      );
     } catch (e) {
       setError(e.message);
     } finally {
@@ -21,7 +29,7 @@ export function OrdersPanel() {
   }
   useEffect(() => {
     load();
-  }, [filter, page]);
+  }, [filter, page, orderId]);
   async function ship(e, id) {
     e.preventDefault();
     const tracking = new FormData(e.currentTarget).get('tracking');
@@ -69,30 +77,41 @@ export function OrdersPanel() {
           <RefreshCw size={17} /> Actualizar
         </button>
       </div>
-      <div className="orders-toolbar">
-        <div className="category-tabs">
-          {[
-            ['pending', 'Pendientes de envío'],
-            ['shipped', 'Enviados'],
-            ['all', 'Todos los pedidos'],
-          ].map(([id, label]) => (
-            <button
-              key={id}
-              className={filter === id ? 'selected' : ''}
-              aria-pressed={filter === id}
-              onClick={() => {
-                setFilter(id);
-                setPage(1);
-              }}
-            >
-              {label}
-            </button>
-          ))}
+      {!orderId && <ShippingConnection />}
+      {orderId && (
+        <div className="setup-notice">
+          <p>Pedido abierto desde una notificación.</p>
+          <button className="button secondary" onClick={onClear}>
+            Ver todos los pedidos
+          </button>
         </div>
-        <button className="text-button" disabled={busy} onClick={retry}>
-          <Mail size={16} /> Reintentar avisos pendientes
-        </button>
-      </div>
+      )}
+      {!orderId && (
+        <div className="orders-toolbar">
+          <div className="category-tabs">
+            {[
+              ['pending', 'Pendientes de envío'],
+              ['shipped', 'Enviados'],
+              ['all', 'Todos los pedidos'],
+            ].map(([id, label]) => (
+              <button
+                key={id}
+                className={filter === id ? 'selected' : ''}
+                aria-pressed={filter === id}
+                onClick={() => {
+                  setFilter(id);
+                  setPage(1);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <button className="text-button" disabled={busy} onClick={retry}>
+            <Mail size={16} /> Reintentar avisos pendientes
+          </button>
+        </div>
+      )}
       {error && (
         <p role="alert" className="error">
           {error}
@@ -109,17 +128,19 @@ export function OrdersPanel() {
         <>
           <p className="orders-count" aria-live="polite">
             <strong>{data.total}</strong>{' '}
-            {filter === 'pending'
-              ? data.total === 1
-                ? 'pedido pendiente de envío'
-                : 'pedidos pendientes de envío'
-              : filter === 'shipped'
+            {orderId
+              ? 'pedido seleccionado'
+              : filter === 'pending'
                 ? data.total === 1
-                  ? 'pedido enviado'
-                  : 'pedidos enviados'
-                : data.total === 1
-                  ? 'pedido en total'
-                  : 'pedidos en total'}
+                  ? 'pedido pendiente de envío'
+                  : 'pedidos pendientes de envío'
+                : filter === 'shipped'
+                  ? data.total === 1
+                    ? 'pedido enviado'
+                    : 'pedidos enviados'
+                  : data.total === 1
+                    ? 'pedido en total'
+                    : 'pedidos en total'}
             {data.pages > 1 && (
               <span className="muted"> · Mostrando {data.orders.length} en esta página</span>
             )}
@@ -127,17 +148,26 @@ export function OrdersPanel() {
           {!data.orders.length ? (
             <div className="panel empty-state">
               <PackageCheck size={44} strokeWidth={1} />
-              <h2>{filter === 'pending' ? 'Todo al día.' : 'Todavía no hay pedidos acá.'}</h2>
+              <h2>
+                {orderId
+                  ? 'Este pedido ya no está disponible.'
+                  : filter === 'pending'
+                    ? 'Todo al día.'
+                    : 'Todavía no hay pedidos acá.'}
+              </h2>
               <p>
-                {filter === 'pending'
-                  ? 'Los pedidos con pago confirmado aparecerán aquí cuando estén listos para preparar.'
-                  : 'Podés cambiar el filtro para ver los demás pedidos.'}
+                {orderId
+                  ? 'Podés volver a la lista de pedidos.'
+                  : filter === 'pending'
+                    ? 'Los pedidos con pago confirmado aparecerán aquí cuando estén listos para preparar.'
+                    : 'Podés cambiar el filtro para ver los demás pedidos.'}
               </p>
             </div>
           ) : (
             data.orders.map((o) => (
               <details
                 className="panel order-card"
+                open={orderId === o.id ? true : undefined}
                 key={filter + ':' + page + ':' + o.id + ':' + (o.shippedAt || '')}
               >
                 <summary className="order-card-heading">

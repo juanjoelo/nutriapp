@@ -34,6 +34,14 @@ export function HomePage() {
             <br />
             Volvé <em>a vos.</em>
           </h1>
+          <img
+            className="brand-flourish"
+            src="/brands/vanina-flourish.svg"
+            width="270"
+            height="54"
+            alt=""
+            aria-hidden="true"
+          />
           <p>
             El bienestar empieza cuando te escuchás.
             <br className="desktop-only" /> Te acompaño a construir una relación más consciente con
@@ -59,7 +67,7 @@ export function HomePage() {
           <img
             className="hero-image"
             src="/images/portada-plato.webp"
-            alt="Plato con quinoa, palta, porotos, maíz, tomate y lima"
+            alt="Plato con salmón, palta, huevos, tomates, pepino, aceitunas y hojas verdes"
             fetchPriority="high"
             width="1600"
             height="1600"
@@ -186,10 +194,10 @@ export function HomePage() {
           <p>
             Un espacio de productos para acompañar tu día a día.
             <br />
-            Conocé lo que hay en nuestra tienda.
+            Conocé Vida Plena, nuestra tienda.
           </p>
           <Link className="button primary" to="/tienda">
-            Visitar la tienda <ShoppingArrow />
+            Visitar Vida Plena <ShoppingArrow />
           </Link>
         </div>
         <div className="invitation-photo">

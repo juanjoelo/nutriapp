@@ -1,6 +1,15 @@
 import { BookOpen } from 'lucide-react';
 
 const sources = {
+  mpDevelopers: 'https://www.mercadopago.com.ar/developers/es',
+  mpDashboard: 'https://www.mercadopago.com.ar/developers/panel/app',
+  mpCreate: 'https://www.mercadopago.com.ar/developers/es/docs/your-integrations/dashboard',
+  mpCredentials: 'https://www.mercadopago.com.ar/developers/es/docs/your-integrations/credentials',
+  mpDetails:
+    'https://www.mercadopago.com.ar/developers/es/docs/your-integrations/application-details',
+  mpOAuth: 'https://www.mercadopago.com.ar/developers/es/docs/security/oauth/creation',
+  mpWebhooks:
+    'https://www.mercadopago.com.ar/developers/es/docs/your-integrations/notifications/webhooks',
   paypalStart: 'https://developer.paypal.com/api/get-started/',
   paypalDashboard: 'https://developer.paypal.com/dashboard/applications/live',
   paypalBusiness:
@@ -21,16 +30,43 @@ const sources = {
   prexHelp: 'https://www.prexcard.com.ar/centro-de-ayuda',
 };
 
-function OfficialLink({ source, children }) {
+function OfficialLink({ source, children, className }) {
   return (
-    <a href={sources[source]} target="_blank" rel="noopener noreferrer">
+    <a href={sources[source]} className={className} target="_blank" rel="noopener noreferrer">
       {children}
       <span className="sr-only"> (abre una pestaña nueva)</span>
     </a>
   );
 }
 
-function Guide({ name, children }) {
+export function PaymentProviderLinks({ provider }) {
+  const links =
+    provider === 'mercadopago'
+      ? [
+          ['mpDevelopers', 'Mercado Pago Developers'],
+          ['mpDashboard', 'Tus integraciones'],
+        ]
+      : [
+          ['paypalDashboard', 'PayPal · Apps & Credentials'],
+          ['paypalMerchant', 'Encontrar mi ID de comercio'],
+        ];
+  return (
+    <nav
+      className="payment-guide-links"
+      aria-label={
+        'Accesos oficiales de ' + (provider === 'mercadopago' ? 'Mercado Pago' : 'PayPal')
+      }
+    >
+      {links.map(([source, label]) => (
+        <OfficialLink key={source} source={source} className="button secondary">
+          {label} ↗
+        </OfficialLink>
+      ))}
+    </nav>
+  );
+}
+
+function Guide({ name, children, reviewed = '2026-10-07' }) {
   return (
     <details className="payment-setup-guide">
       <summary>
@@ -42,9 +78,17 @@ function Guide({ name, children }) {
       </summary>
       <div className="payment-guide-content">
         <p className="muted">
-          Guía revisada el <time dateTime="2026-10-07">7 de octubre de 2026</time> con fuentes
-          oficiales. Los nombres de los menús pueden variar según la versión o el idioma. Los
-          enlaces abren otra pestaña para que puedas conservar esta guía.
+          Guía revisada el{' '}
+          <time dateTime={reviewed}>
+            {new Date(reviewed + 'T12:00:00Z').toLocaleDateString('es-AR', {
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+              timeZone: 'UTC',
+            })}
+          </time>{' '}
+          con fuentes oficiales. Los nombres de los menús pueden variar según la versión o el
+          idioma. Los enlaces abren otra pestaña para que puedas conservar esta guía.
         </p>
         {children}
       </div>
@@ -52,14 +96,179 @@ function Guide({ name, children }) {
   );
 }
 
+export function MercadoPagoSetupGuide() {
+  return (
+    <Guide name="Mercado Pago" reviewed="2026-10-20">
+      <p className="payment-guide-note">
+        <strong>Preparación a cargo de Juan.</strong> Primero se configura la aplicación de esta
+        web. Después Vanina autoriza su cuenta desde «Conectar Mercado Pago». Si el botón está
+        deshabilitado, falta esa preparación; iniciar sesión en Mercado Pago por sí solo no la
+        completa. Si Juan ya creó una aplicación para este sitio, usen esa y evitá crear otra.
+      </p>
+      <ol className="payment-guide-steps">
+        <li>
+          <h4>Entrá con la cuenta responsable de la aplicación</h4>
+          <p>
+            Abrí <OfficialLink source="mpDevelopers">Mercado Pago Developers</OfficialLink> e iniciá
+            sesión con la cuenta de desarrollador de Juan. Completá las verificaciones que Mercado
+            Pago solicite. Luego abrí{' '}
+            <OfficialLink source="mpDashboard">Tus integraciones</OfficialLink>. Si ya existe una
+            aplicación de Nutriapp en la cuenta de Vanina, conservá esa y usá «Compartir
+            credenciales» para darle acceso a Juan.
+          </p>
+          <p>
+            La cuenta que crea la aplicación y la que recibe los pagos pueden ser distintas. En el
+            paso de autorización se conecta la cuenta argentina de Vanina. No cargues el Access
+            Token personal de Juan como cuenta de cobro.
+          </p>
+        </li>
+        <li>
+          <h4>Creá o abrí la aplicación de Vanina</h4>
+          <p>
+            Usá «Crear aplicación», elegí el alta manual y la solución <strong>Checkout Pro</strong>
+            . Podés nombrarla «Nutriapp Vanina Alaniz». Si pregunta por plataforma, indicá
+            desarrollo propio, sin Tiendanube ni WooCommerce. El sitio web es{' '}
+            <code>https://vaninaalaniz.vercel.app</code>. Revisá los datos y condiciones antes de
+            guardar.{' '}
+            <OfficialLink source="mpCreate">Ayuda oficial para crear la aplicación</OfficialLink>.
+          </p>
+        </li>
+        <li>
+          <h4>Configurá las credenciales de la aplicación</h4>
+          <p>
+            Dentro de la aplicación, abrí <strong>Producción → Credenciales de producción</strong>.
+            Si te pide activarlas, completá los datos solicitados. Buscá el par{' '}
+            <strong>Client ID y Client Secret</strong>, usado para autorizar cuentas. No lo
+            reemplaces por Public Key o Access Token.{' '}
+            <OfficialLink source="mpCredentials">
+              Ubicación y activación de credenciales
+            </OfficialLink>
+            .
+          </p>
+          <p>
+            Juan configura Client ID y Client Secret en las variables privadas del servidor. Este
+            panel no instala esas claves. Si la aplicación pertenece a Vanina, «Compartir
+            credenciales» permite darle acceso a la cuenta de desarrollador de Juan. No compartan
+            contraseñas personales ni envíen claves por chat o capturas.
+          </p>
+        </li>
+        <li>
+          <h4>Registrá la dirección de regreso al panel</h4>
+          <p>
+            En Detalles de aplicación → Editar datos → Configuraciones avanzadas, agregá en «URLs de
+            redireccionamiento» esta dirección exacta:
+          </p>
+          <code className="payment-guide-value">
+            https://vaninaalaniz.vercel.app/api/payments/mercadopago/callback
+          </code>
+          <p>
+            Habilitá el flujo con PKCE y conservá los permisos de lectura, escritura y acceso
+            offline, necesarios para consultar cobros, iniciarlos y renovar la autorización. Guardá
+            los cambios. No uses la dirección localhost del panel de prueba.{' '}
+            <OfficialLink source="mpDetails">Dónde editar estas opciones</OfficialLink> ·{' '}
+            <OfficialLink source="mpOAuth">Autorización oficial</OfficialLink>.
+          </p>
+        </li>
+        <li>
+          <h4>Prepará los avisos de pago con Juan</h4>
+          <p>
+            En la misma aplicación, abrí Webhooks → Configurar notificaciones. En la URL de
+            producción, cargá la siguiente dirección, seleccioná el evento{' '}
+            <strong>Pagos (payment)</strong> y guardá:
+          </p>
+          <code className="payment-guide-value">
+            https://vaninaalaniz.vercel.app/api/webhooks/mercadopago
+          </code>
+          <p>
+            Se genera una firma secreta: Juan debe configurarla de forma privada en el servidor,
+            junto con las credenciales anteriores. La web indica automáticamente la dirección
+            específica para cada cobro de consultas. Si se usa la herramienta de simulación de
+            Mercado Pago, el resultado debe revisarse con Juan; no acredita un pago real.{' '}
+            <OfficialLink source="mpWebhooks">Guía oficial de notificaciones</OfficialLink>.
+          </p>
+        </li>
+        <li>
+          <h4>Autorizá la cuenta desde este panel</h4>
+          <p>
+            Cuando Juan complete la preparación y las pruebas, recargá Pagos y presioná
+            <strong> Conectar Mercado Pago</strong>. Se abre Mercado Pago: comprobá la cuenta y la
+            aplicación, y autorizá la conexión. La contraseña se ingresa allí. Al volver, debe
+            aparecer «MercadoPago conectado» con tu cuenta y el ambiente Producción.
+          </p>
+          <p>
+            Si todavía indica Pruebas o que faltan avisos de pago, la habilitación real sigue
+            pendiente. Autorizar la cuenta no realiza un cobro.
+          </p>
+        </li>
+        <li>
+          <h4>Revisá precios y el primer cobro</h4>
+          <p>
+            Configurá los precios ARS en Mis productos y en Turnos → Servicios y packs. Para
+            productos físicos también debe funcionar la cotización del envío. Después de las pruebas
+            con Juan, revisá el primer pago legítimo en Mercado Pago y en el historial del panel.
+            Una reserva se confirma cuando el servidor verifica el pago; volver desde Mercado Pago
+            no alcanza para marcarla como pagada.
+          </p>
+        </li>
+      </ol>
+      <details className="payment-guide-extra">
+        <summary>Si no conecta o todavía no permite cobrar</summary>
+        <ul>
+          <li>
+            <strong>Botón deshabilitado:</strong> Juan debe completar la configuración de la
+            aplicación y el cifrado.
+          </li>
+          <li>
+            <strong>Error de redirección:</strong> compará la dirección completa del paso 4,
+            incluido HTTPS, con la registrada.
+          </li>
+          <li>
+            <strong>Cuenta equivocada:</strong> cerrá esa sesión en Mercado Pago y repetí la
+            autorización con la cuenta de Vanina.
+          </li>
+          <li>
+            <strong>Faltan avisos de pago:</strong> revisá con Juan el evento payment y la firma
+            secreta del paso 5.
+          </li>
+          <li>
+            <strong>Un pago queda pendiente:</strong> comprobá la operación y el historial antes de
+            pedir otro pago.
+          </li>
+        </ul>
+      </details>
+    </Guide>
+  );
+}
+
 export function PayPalSetupGuide() {
   return (
-    <Guide name="PayPal">
+    <Guide name="PayPal" reviewed="2026-10-20">
       <p className="payment-guide-note">
         <strong>Antes de empezar.</strong> Si el panel muestra que falta HTTPS o cifrado, pedile a
         Juan que complete la preparación del sitio. Esa tarea corresponde al servidor. Podés leer la
         guía, pero el botón de conexión seguirá deshabilitado.
       </p>
+      <p>
+        Tené a mano estos cuatro datos. La contraseña de tu cuenta se usa únicamente para entrar a
+        PayPal; en nuestro formulario va el Secret de la aplicación.
+      </p>
+      <dl className="payment-guide-fields">
+        <dt>ID de comercio PayPal</dt>
+        <dd>
+          PayPal → Configuración de la cuenta → Perfil de la empresa → Información de la empresa →
+          ID del establecimiento.
+        </dd>
+        <dt>Client ID</dt>
+        <dd>PayPal Developer → Apps &amp; Credentials → Live → tu aplicación → Client ID.</dd>
+        <dt>Client Secret</dt>
+        <dd>
+          En esa misma aplicación, revelá Secret y copialo en el campo privado correspondiente.
+        </dd>
+        <dt>Ambiente</dt>
+        <dd>
+          Producción para credenciales Live. Sandbox solo para el ensayo con cuentas ficticias.
+        </dd>
+      </dl>
       <ol className="payment-guide-steps">
         <li>
           <h4>Revisá el tipo de cuenta</h4>
@@ -221,7 +430,7 @@ export function PayPalSetupGuide() {
 
 export function PrexSetupGuide() {
   return (
-    <Guide name="Prex Argentina">
+    <Guide name="Prex Argentina" reviewed="2026-10-20">
       <p className="payment-guide-note">
         <strong>Así funciona.</strong> Vanina recibe en su cuenta Prex Argentina una transferencia
         enviada desde Prex Uruguay. Este panel guarda las instrucciones y permite registrar la
@@ -267,19 +476,21 @@ export function PrexSetupGuide() {
             verifica tu cuenta con Prex.
           </p>
           <p>
-            En Turnos → Servicios y packs, marcá el servicio online y completá su precio total en{' '}
-            <strong>pesos argentinos (ARS)</strong>. Guardá el servicio. Prex utiliza ese precio,
-            mientras que PayPal utiliza el precio USD. Para revisar un precio nuevo, creá una
+            En Turnos → Servicios y packs, marcá el servicio online y completá sus precios en{' '}
+            <strong>ARS y UYU</strong>. Guardá el servicio. El precio UYU es una referencia para el
+            paciente; la cuenta argentina debe recibir el importe ARS indicado. El cambio y los
+            cargos finales los informa Prex antes del envío. Para revisar un precio nuevo, creá una
             reserva nueva.
           </p>
         </li>
         <li>
           <h4>Revisá lo que verá el paciente de Uruguay</h4>
           <p>
-            Desde su reserva, el paciente elige Uruguay y luego «Prex Uruguay → Prex Argentina».
-            Comprueba titular, cuenta e <strong>importe a recibir en ARS</strong>. En su app Prex
-            debe buscar el envío internacional a una cuenta Prex Argentina e ingresar esos datos;
-            los nombres de las opciones pueden variar.
+            La web detecta el país de la conexión. Para Uruguay, ofrece «Prex Uruguay → Prex
+            Argentina» cuando está habilitado y el pack tiene ambos precios. El paciente comprueba
+            titular, cuenta e <strong>importe a recibir en ARS</strong>. En su app Prex debe buscar
+            el envío internacional a una cuenta Prex Argentina e ingresar esos datos; los nombres de
+            las opciones pueden variar.
           </p>
           <p>
             Antes de confirmar, debe revisar la destinataria, la moneda de llegada, el cambio y el

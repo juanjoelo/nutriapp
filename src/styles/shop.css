@@ -1,13 +1,49 @@
 .shop-heading {
-  text-align: center;
-  padding: 75px 0 50px;
+  display: grid;
+  grid-template-columns: minmax(220px, 340px) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(32px, 6vw, 90px);
+  padding: 55px 0;
+  max-width: 1100px;
 }
 .shop-heading .eyebrow {
-  justify-content: center;
+  justify-content: flex-start;
 }
-.shop-heading h1 {
-  font-size: 4.125rem;
+.shop-heading h2 {
+  font-size: clamp(2.5rem, 4.8vw, 4.125rem);
   margin-bottom: 20px;
+}
+.shop-heading .shop-brand-title {
+  margin: 0;
+  line-height: 0;
+}
+.shop-brand-logo {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  border-radius: 50%;
+}
+.shop-instagram {
+  margin-top: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+@media (max-width: 700px) {
+  .shop-heading {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    text-align: center;
+  }
+  .shop-brand-title {
+    width: min(65vw, 260px);
+    justify-self: center;
+  }
+  .shop-heading .eyebrow {
+    justify-content: center;
+  }
 }
 .shop-heading p {
   font-size: 1rem;

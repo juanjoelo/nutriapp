@@ -63,6 +63,7 @@ export function adminRoutes(
   notifications,
   autoMail = true,
   connection = null,
+  shipping = null,
 ) {
   const router = Router();
   router.use(ownerOnly);
@@ -71,6 +72,7 @@ export function adminRoutes(
     const linked = connection ? await connection.status() : null;
     res.json({
       ...ready,
+      shipping: shipping ? (await shipping.status()).checkoutReady : ready.shipping,
       payment: linked
         ? Boolean(linked.checkoutReady || (linked.legacyConfigured && ready.payment))
         : ready.payment,
@@ -85,13 +87,17 @@ export function adminRoutes(
   router.get('/orders', async (req, res) => {
     const filter = z.enum(['pending', 'shipped', 'all']).default('pending').parse(req.query.filter);
     const page = z.coerce.number().int().min(1).max(100000).default(1).parse(req.query.page);
-    const where =
-      filter === 'pending'
+    const id = z.string().uuid().optional().parse(req.query.id);
+    const where = id
+      ? 'WHERE o.id=?'
+      : filter === 'pending'
         ? "WHERE o.status='paid' AND o.shipped_at IS NULL"
         : filter === 'shipped'
           ? 'WHERE o.shipped_at IS NOT NULL'
           : '';
-    const total = (await db.prepare('SELECT count(*) AS count FROM orders o ' + where).get()).count;
+    const args = id ? [id] : [];
+    const total = (await db.prepare('SELECT count(*) AS count FROM orders o ' + where).get(...args))
+      .count;
     const rows = await db
       .prepare(
         `SELECT o.*,n.sent_at,n.attempts,s.sent_at AS shipment_email_sent_at,
@@ -100,7 +106,7 @@ export function adminRoutes(
           LEFT JOIN shipment_notifications s ON s.order_id=o.id ${where}
       ORDER BY o.created DESC LIMIT 20 OFFSET ?`,
       )
-      .all((page - 1) * 20);
+      .all(...args, (page - 1) * 20);
     res.json({
       total,
       page,

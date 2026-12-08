@@ -491,7 +491,7 @@ test('dispatch rolls back if its durable email cannot be recorded', async (t) =>
     o = await f.order(p);
   f.pay(o);
   await f.webhook().expect(200);
-  await f.db.exec(
+  await f.schemaExec(
     f.db.dialect === 'postgres'
       ? `CREATE FUNCTION reject_dispatch_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test storage failure'; END $$;
     CREATE TRIGGER reject_dispatch BEFORE INSERT ON shipment_notifications FOR EACH ROW EXECUTE FUNCTION reject_dispatch_fn();`
@@ -679,6 +679,7 @@ async function fixture(t) {
     ...store,
     reopen: postgres ? postgres.reopen : () => openDatabase(config.dataDir),
     config,
+    schemaExec: postgres ? postgres.adminExec : (sql) => store.db.exec(sql),
     sent,
     guest,
     owner,
@@ -858,6 +859,9 @@ test('verified payment creates one sale, one email and pending shipment; owner c
   assert.equal(summary.body.revenueCents, 360000);
   assert.equal(summary.body.pendingShipment, 1);
   assert.equal(summary.body.products[0].units, 2);
+  const inbox = (await f.owner.get('/api/admin/inbox').expect(200)).body;
+  assert.equal(inbox.total, 1);
+  assert.deepEqual(inbox.notifications[0].target, { type: 'order', id: o.id });
   await f
     .post(f.owner, '/api/admin/orders/' + o.id + '/ship', {
       tracking: 'TEST12345',
@@ -869,6 +873,15 @@ test('verified payment creates one sale, one email and pending shipment; owner c
     })
     .expect(409);
   assert.equal((await f.owner.get('/api/admin/orders?filter=pending')).body.total, 0);
+  assert.equal((await f.owner.get('/api/admin/orders?filter=shipped')).body.total, 1);
+  assert.equal((await f.owner.get('/api/admin/orders?id=' + o.id)).body.orders[0].id, o.id);
+  await f.owner
+    .delete('/api/admin/inbox/' + inbox.notifications[0].id)
+    .set('Origin', f.config.appUrl)
+    .set('x-store-request', '1')
+    .expect(204);
+  await f.webhook().expect(200);
+  assert.equal((await f.owner.get('/api/admin/inbox')).body.total, 0);
   assert.equal((await f.owner.get('/api/admin/orders?filter=shipped')).body.total, 1);
 });
 test('webhooks reject signatures, wrong amounts, seller, currency, environment and signed-resource mismatch', async (t) => {

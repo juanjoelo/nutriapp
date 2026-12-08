@@ -1,4 +1,5 @@
 // Call mutations inside the caller's database transaction.
+import { notifyAppointment } from './admin-inbox.js';
 export const bookingHoldMs = 30 * 60 * 1000;
 export const occupiedAppointments =
   "(status IN ('confirmed','completed','no_show') OR (status='pending_payment' AND created>?))";
@@ -29,5 +30,6 @@ export async function confirmPaidAppointments(db, packageId) {
     const status =
       busy || block || appointment.starts <= Date.now() ? 'payment_review' : 'confirmed';
     await db.prepare('UPDATE appointments SET status=? WHERE id=?').run(status, appointment.id);
+    await notifyAppointment(db, appointment.id, status);
   }
 }

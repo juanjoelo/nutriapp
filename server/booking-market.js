@@ -2,10 +2,17 @@ import { suggestedCountry } from './payment-country.js';
 
 export function bookingMarket(req, config, inspection = false) {
   const detected = suggestedCountry(req, config);
-  const country = detected || (inspection && !config.production ? 'AR' : null);
+  const local =
+    !config.production &&
+    !config.geo?.vercel &&
+    ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket?.remoteAddress)
+      ? config.geo?.localCountry
+      : null;
+  const preview = inspection && !config.production ? 'AR' : null;
+  const country = detected || preview || local || null;
   return {
     country,
-    source: detected ? 'edge' : country ? 'inspection' : 'unknown',
+    source: detected ? 'edge' : preview ? 'inspection' : local ? 'local' : 'unknown',
     currency: country === 'AR' ? 'ARS' : country === 'UY' ? 'UYU' : country ? 'USD' : null,
     provider:
       country === 'AR' ? 'mercadopago' : country === 'UY' ? 'prex' : country ? 'paypal' : null,

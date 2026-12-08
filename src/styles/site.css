@@ -1,29 +1,33 @@
-.announcement {
-  background: var(--forest);
-  color: #f3f3e8;
-  text-align: center;
-  padding: 10px 15px;
-  font-size: 0.7778rem;
-  letter-spacing: 0.04em;
-}
-.announcement span {
-  padding-left: 14px;
-  color: #efb544;
-}
 .site-header {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 20;
   background: #fafbf6f5;
   backdrop-filter: blur(10px);
   border-bottom: 1px solid #d8e6dc;
 }
 .header-inner {
-  min-height: 88px;
+  min-height: 112px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
+}
+.brand-wordmark {
+  display: block;
+  width: 208px;
+  height: auto;
+}
+.brand-ribbon {
+  height: 36px;
+  background: url('/brands/vanina-guard.svg') center / auto 28px;
+  background-repeat: round no-repeat;
+  pointer-events: none;
+}
+.brand-flourish {
+  display: block;
+  width: 155px;
+  height: auto;
+  margin: -8px 0 24px;
 }
 .brand {
   color: var(--forest);
@@ -445,7 +449,16 @@
 }
 .site-footer {
   background: #f0f6ef;
-  padding-top: 60px;
+  padding-top: 0;
+}
+.site-footer > .brand-ribbon {
+  margin-bottom: 48px;
+  height: 44px;
+  background-size: auto 36px;
+}
+.footer-main .brand-wordmark {
+  width: 250px;
+  max-width: 100%;
 }
 .footer-main {
   display: grid;
@@ -691,6 +704,13 @@
   }
 }
 @media (max-width: 500px) {
+  .brand-wordmark {
+    width: clamp(154px, 43vw, 200px);
+  }
+  .brand-ribbon {
+    height: 32px;
+    background-size: auto 24px;
+  }
   .header-inner {
     gap: 8px;
     flex-wrap: wrap;
@@ -748,9 +768,6 @@
   }
   .footer-bottom {
     gap: 15px;
-    font-size: 0.7778rem;
-  }
-  .announcement {
     font-size: 0.7778rem;
   }
   .footer-main {

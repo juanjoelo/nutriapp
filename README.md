@@ -4,6 +4,8 @@ Rediseño del sitio original con React + Vite, API Express y centro de comando p
 
 ## Desarrollo local
 
+Sitio publicado: [vaninaalaniz.vercel.app](https://vaninaalaniz.vercel.app). Para mantener el proyecto de la cuenta `horpassoftjuancho-4825`, ver [configuración y estado del despliegue](docs/VERCEL.md). Producción usa PostgreSQL en Neon y fotos en Cloudinary desde el 8/12/2026; el modo de inspección permanece exclusivamente local.
+
 Requiere Node.js 24 y npm. Desde este repositorio:
 
 ```sh
@@ -32,7 +34,7 @@ El sitio se puede ver sin credenciales. El catálogo real comienza vacío; no se
 - `tests/`: pruebas de API y navegador con base temporal y proveedores simulados.
 - `docs/architecture-map.json`: mapa de responsabilidades.
 
-En desarrollo, SQLite y fotos cargadas se guardan en `DATA_DIR`, fuera de Git. SQLite es gratuita y requiere disco persistente. Para la nube se preparó **Supabase Free**: PostgreSQL y Storage, seleccionables mediante variables privadas del servidor. Ver [configuración y límites](docs/SUPABASE.md). Mantener una única instancia de la API; no hay dependencia del almacenamiento del navegador para productos, ventas, configuraciones ni sesiones.
+En desarrollo aislado, SQLite y fotos cargadas se guardan en `DATA_DIR`, fuera de Git. Producción usa **Neon** (`DATABASE_PROVIDER=neon`) y **Cloudinary** (`STORAGE_PROVIDER=cloudinary`), con credenciales privadas en Vercel. La conexión SQL utiliza el rol limitado `nutriapp_runtime` y un endpoint directo de Neon para conservar los bloqueos de sesión. Supabase es el proveedor anterior; sus adaptadores y [documentación histórica](docs/SUPABASE.md) se conservan para mantenimiento. No hay dependencia del almacenamiento del navegador para productos, ventas, configuraciones ni sesiones. El `.env` local actual apunta a producción: para pruebas de escritura, usar una base aislada o `npm run inspect`.
 
 Las fotos originales permanecen en `src/imagenes/`. `predev` y `prebuild` generan versiones WebP en `public/images/`, ignoradas por Git. Las fuentes tipográficas se sirven desde el mismo sitio.
 
@@ -89,11 +91,13 @@ La tienda empieza por “Bienestar que te acompaña”, seguido de las campañas
 ## Alta de la dueña
 
 1. Configurar `OWNER_EMAIL`, `MAIL_FROM` y el servidor SMTP en el archivo privado `.env`.
-2. Ejecutar `npm run owner:invite`. Envía el enlace al email autorizado; no imprime contraseñas ni enlaces de recuperación.
-3. La dueña abre el enlace y crea una contraseña de al menos 12 caracteres.
-4. Para recuperarla, usa “Crear o recuperar mi contraseña” en /admin.
+2. La dueña abre `/admin` y elige **Crear mi cuenta**. Solo `OWNER_EMAIL` puede recibir el código; otros correos no crean usuarios ni obtienen permisos.
+3. Ingresa el código de seis dígitos recibido, crea y repite una contraseña de al menos 12 caracteres y pulsa **Verificar y entrar al panel**. La verificación crea la contraseña y abre una sesión; los siguientes ingresos usan email y contraseña.
+4. Para recuperarla, usa **Olvidé mi contraseña** en `/admin`; la recuperación conserva el enlace de un solo uso. `npm run owner:invite` se conserva como herramienta operativa de invitación por enlace.
 
-Los enlaces vencen a los 30 minutos y son de un solo uso. Cambiar contraseña revoca todas las sesiones. Cambiar `OWNER_EMAIL` en la configuración revoca la cuenta anterior al reiniciar. En producción se requieren HTTPS y cookies Secure; las sesiones duran 8 horas. El email confirmado por Juan el 7 de octubre de 2026 es `nutrivaninaalaniz@gmail.com`, configurado localmente como `OWNER_EMAIL` para acceso y avisos de ventas. Falta configurar el remitente/SMTP y enviar la invitación; conocer el email no crea una contraseña ni habilita el envío de mensajes. La inspección mantiene su cuenta de prueba separada.
+El código de alta vence en 10 minutos, es de un solo uso y se invalida al solicitar otro. Se almacena solo una huella HMAC ligada al correo y al desafío aleatorio de esa pantalla, nunca el código en claro. La tabla `resets` existente guarda las huellas de alta con prefijo `signup:` separado de los enlaces de recuperación, sin migraciones nuevas. Hay límites persistentes adicionales de 3 solicitudes cada 15 minutos y 5 verificaciones cada 10 minutos para la única cuenta, además del límite por IP. No se puede reemplazar una contraseña existente mediante el alta. Si falla SMTP se elimina el código y se informa el fallo, sin anunciar un envío exitoso. No es segundo factor para cada inicio de sesión.
+
+Los enlaces de recuperación vencen a los 30 minutos y son de un solo uso. Cambiar contraseña revoca todas las sesiones. Cambiar `OWNER_EMAIL` en la configuración revoca la cuenta anterior al reiniciar. En producción se requieren HTTPS y cookies Secure; las sesiones duran 8 horas. El email autorizado es `nutrivaninaalaniz@gmail.com`. El `.env` local de Nutriapp está preparado para Gmail; todavía falta su contraseña de aplicación `SMTP_PASS` y cargar SMTP en Vercel. Conocer el email no habilita el envío de mensajes. La inspección mantiene su cuenta de prueba separada.
 
 ## Pagos
 
@@ -128,21 +132,25 @@ Los avisos de despacho al comprador tienen una cola separada, `shipment_notifica
 
 ## Turnos sin registro
 
-El público reserva desde `/turnos`: servicio, fecha, horario, nombre, email, teléfono y consentimiento para gestionar la reserva. Recibe un enlace privado para ver, cambiar o cancelar sus consultas, sin contraseña ni cuenta. El identificador secreto viaja en el fragmento del enlace y en cuerpos POST; la tabla de packs guarda su hash. No se solicitan datos clínicos. El enlace concede acceso a la reserva: compartirlo solo con su titular.
+El público reserva desde `/turnos`: servicio, fecha, horario, nombre, email, teléfono y consentimiento para gestionar la reserva. Recibe un enlace privado para ver sus consultas y agendar las restantes del pack, sin contraseña ni cuenta. Los cambios y cancelaciones de turnos existentes se coordinan por WhatsApp con Vanina; el botón prepara un mensaje con nombre y fecha, sin enviar automáticamente ni incluir el enlace privado. El backend rechaza las acciones públicas de cambio/cancelación, incluso desde un enlace anterior. El identificador secreto viaja en el fragmento del enlace y en cuerpos POST; la tabla de packs guarda su hash. No se solicitan datos clínicos. El enlace concede acceso a la reserva: compartirlo solo con su titular.
 
 En **Turnos** del panel, Vanina puede:
 
-- Consultar reservas por fecha, nombre, email, teléfono, servicio y estado; alternar lista o calendario e inspeccionar detalles.
+- Abrir **Pendientes**, la vista inicial: muestra reservas activas futuras o en curso. Al llegar a la hora de finalización, el turno sale automáticamente de esa vista mediante un temporizador local, sin borrar registros, modificar el pago ni marcar asistencia. **Todos e historial** permite consultar los anteriores (inicialmente desde 30 días atrás; fechas editables). La búsqueda de pacientes y los enlaces de notificaciones conservan acceso a turnos anteriores.
+- Consultar reservas por fecha y estado; alternar lista o calendario e inspeccionar detalles. Buscar pacientes por nombre, apellido, email o teléfono en todas las fechas, sin distinguir mayúsculas ni tildes, con resultados paginados. La búsqueda se dispara después de 350 ms sin escritura, no mediante polling.
+- Abrir **Ver detalles y acciones → Modificar fecha y horario** y registrar lo acordado por WhatsApp. Se conservan el pago, el pack y su duración original. Se admiten excepciones a la disponibilidad habitual; se rechazan fechas pasadas, bloqueos, superposiciones y ediciones sobre una versión desactualizada del turno.
 - Configurar servicios, duración, precio total y cantidad de consultas. Se preparan borradores de tratamiento con **3 consultas iniciales**, control individual y seguimiento con cantidad pendiente. Todos comienzan desactivados; no se inventan precios ni horarios publicados.
 - Configurar hasta tres franjas por día, modalidad/lugar, anticipación mínima, horizonte de reservas y plazo de cancelación. Pausar la agenda y bloquear excepciones sin eliminar turnos existentes.
 - Marcar consultas atendidas, canceladas o ausentes y registrar manualmente si recibió el pago del pack. Esta acción **no cobra en Mercado Pago**.
 - Copiar el enlace público, descargar su QR o imprimirlo. El QR se genera localmente, sin servicios externos. En inspección apunta a localhost y no sirve para pacientes en otros teléfonos: generar el definitivo en el dominio publicado.
 
-El pack reserva inicialmente una consulta y permite agendar las restantes desde el mismo enlace. Cada reserva conserva el servicio, duración, precio y cantidad originales aunque luego se edite el catálogo. Cancelar devuelve una consulta disponible; atendidas e inasistencias consumen una. Las reprogramaciones y cancelaciones públicas respetan el plazo configurado; la administradora puede cancelar desde la agenda. No se pueden marcar consultas futuras como atendidas/ausentes.
+El pack reserva inicialmente una consulta y permite agendar las restantes desde el mismo enlace. Cada reserva conserva el servicio, duración, precio y cantidad originales aunque luego se edite el catálogo. Cancelar devuelve una consulta disponible; atendidas e inasistencias consumen una. El plazo de cancelación se comunica para coordinar por WhatsApp; solo la administradora registra cambios o cancelaciones desde la agenda. No se pueden marcar consultas futuras como atendidas/ausentes.
+
+En **Mis productos**, la búsqueda por nombre filtra tanto publicados como ocultos, sin distinguir mayúsculas ni tildes. No cambia la visibilidad ni elimina productos.
 
 Los horarios se interpretan en **America/Argentina/Buenos_Aires (UTC−3)**. La comprobación de disponibilidad y la escritura son transaccionales tanto en SQLite como PostgreSQL; reservas superpuestas se rechazan, incluso con distintas duraciones. Una clave de solicitud evita duplicados al reenviar un formulario. Cambios y avisos de email quedan guardados en la misma transacción; `booking_notifications` usa la cola existente cada cinco minutos, sin sumar otro temporizador. Sin SMTP, los avisos quedan pendientes; la reserva y su enlace se muestran en pantalla igualmente.
 
-Desde el 19/10/2026, las nuevas solicitudes requieren un precio mayor a cero y quedan **pendientes de pago**: retienen el horario 30 minutos. El backend confirma al verificar el pago; un regreso del proveedor o una declaración del paciente nunca acredita dinero. Al vencer, el horario se libera en las consultas de disponibilidad, sin temporizadores nuevos. Si llega un pago tarde, se comprueba nuevamente la disponibilidad: si otra reserva o bloqueo ocupa el horario, queda **pago recibido / requiere otro horario** y el paciente elige uno nuevo desde su pack, sin otro cobro. Las reservas anteriores se conservan.
+Desde el 19/10/2026, las nuevas solicitudes requieren un precio mayor a cero y quedan **pendientes de pago**: retienen el horario 30 minutos. El backend confirma al verificar el pago; un regreso del proveedor o una declaración del paciente nunca acredita dinero. Al vencer, el horario se libera en las consultas de disponibilidad, sin temporizadores nuevos. Si llega un pago tarde, se comprueba nuevamente la disponibilidad: si otra reserva o bloqueo ocupa el horario, queda **pago recibido / requiere otro horario** y Vanina coordina por WhatsApp y lo reprograma desde el panel, sin otro cobro. Las reservas anteriores se conservan.
 
 Argentina admite Mercado Pago con cuenta conectada, HTTPS y webhook firmado `/api/webhooks/mercadopago/consultations`; también hay verificación manual desde la reserva/panel. Para servicios **online**, se mantienen PayPal en USD desde otros países y Prex Uruguay hacia Prex Argentina en ARS. Prex confirma solo después de que Vanina comprueba la recepción. Sin conexión/precio no se puede completar un cobro. Las consultas restantes del pack requieren pago registrado. No hay recordatorios automáticos ni recurrencias; la agenda pública comienza pausada.
 
@@ -158,11 +166,19 @@ En **Cobros de consultas y packs**, Vanina inspecciona los importes por moneda, 
 
 Configuración, límites, países y fuentes: [docs/PAGOS_INTERNACIONALES.md](docs/PAGOS_INTERNACIONALES.md). No hay cuentas reales conectadas ni cobros externos validados. La preparación de Supabase incluye la migración 003, pendiente de aplicar en el proyecto remoto.
 
+Las guías de **Pagos** incluyen accesos directos a Mercado Pago Developers, Tus integraciones, PayPal Apps & Credentials y la ayuda para ubicar el ID de comercio. Los tutoriales comienzan colapsados, abren las fuentes en otra pestaña y se revisaron el 20/10/2026. Mercado Pago explica el alta de Checkout Pro, credenciales OAuth, URL de retorno, avisos de pago, preparación con Juan y autorización de la cuenta. PayPal incluye un mapa de cada campo, cuenta Business, Live/Sandbox y verificación. Leer la guía no habilita cobros ni sustituye las credenciales pendientes.
+
+La configuración avanzada queda agrupada en **Preparación técnica · para Juan**, separada del botón de autorización de Vanina. El procedimiento completo para delegar la preparación, el borrador de solicitud a Correo y los pendientes están en [docs/ACTIVACION_INTEGRACIONES.md](docs/ACTIVACION_INTEGRACIONES.md). `npm run integrations:check` revisa configuración local y presencia de cuentas guardadas sin imprimir secretos ni modificar datos; no certifica una conexión real con los proveedores.
+
 ## Correo Argentino
 
-Origen definido por Juan: **5881**. Configurar `CORREO_API_USER`, `CORREO_API_PASSWORD`, `CORREO_CUSTOMER_ID` y `CORREO_ENV` (test/production).
+Origen definido por Juan: **5881**. La dueña configura usuario API, contraseña API, ID de cliente y ambiente en **Pedidos y envíos → Correo Argentino**, con instrucciones desplegables. **Verificar y conectar** solicita una cotización de ejemplo, sin comprar ni generar envíos; solo guarda la conexión si Correo responde correctamente. Permite reemplazarla o desconectarla conservando los pedidos.
+
+El servidor requiere `SHIPPING_ENCRYPTION_KEY` (32 bytes aleatorios como 64 caracteres hexadecimales), ya preparada en el `.env` local de Nutriapp y como secreto de Production en Vercel. El formulario guarda las credenciales cifradas en Supabase; no escribe archivos `.env` ni devuelve la contraseña al navegador. Preservar la clave entre despliegues. Las variables heredadas `CORREO_API_USER`, `CORREO_API_PASSWORD`, `CORREO_CUSTOMER_ID` y `CORREO_ENV` siguen siendo compatibles hasta configurar o desconectar desde el panel. Las credenciales de prueba no habilitan envíos en producción.
 
 Las credenciales de integración se solicitan a Correo para cada ambiente. La contraseña de la cuenta MiCorreo no sustituye automáticamente esas credenciales. El customerId identifica la cuenta de la dueña.
+
+El tutorial desplegable del panel identifica cada campo, enlaza el formulario oficial de integración y la ruta de MiCorreo para encontrar el ID, recuerda conservar ceros iniciales y ofrece un texto para solicitar credenciales de producción. Incluye revisión de errores y fuentes oficiales, verificadas el 20/10/2026. No envía solicitudes a Correo automáticamente.
 
 La dueña debe crear y validar su cuenta [MiCorreo](https://www.correoargentino.com.ar/MiCorreo/public/faqs), completar datos y domicilio de origen con CP 5881, y solicitar acceso a la API MiCorreo mediante el contacto comercial de Correo. Su documentación indica que la integración es gratuita y cada envío se paga por separado. El [manual de API MiCorreo](https://www.correoargentino.com.ar/MiCorreo/public/img/pag/apiMiCorreo.pdf) distingue las credenciales de integración del usuario final. No se crearon cuentas externas ni se solicitaron credenciales en nombre de Vanina.
 
@@ -185,11 +201,31 @@ git diff --check
 
 Las pruebas de navegador levantan un servidor aislado en 127.0.0.1:4173 con fixtures identificados como pruebas. Usan directorio temporal y no envían emails, cobran ni cotizan externamente.
 
-Para servir el build: `npm run build` y `npm start`. En un servidor real: `NODE_ENV=production`, `APP_URL=https://DOMINIO`, reverse proxy TLS y directorio de datos persistente con copias de seguridad. `TRUST_PROXY_HOPS` debe representar exclusivamente proxies confiables; por defecto es 0. Mantener la API accesible solo mediante el proxy si se configura esa confianza.
+Para servir el build: `npm run build` y `npm start`. En un servidor real: `NODE_ENV=production`, `APP_URL=https://DOMINIO`, `RATE_LIMIT_SECRET` estable de 32 bytes (64 hex), reverse proxy TLS y almacenamiento persistente con copias de seguridad. `TRUST_PROXY_HOPS` debe representar exclusivamente proxies confiables; por defecto es 0. Mantener la API accesible solo mediante el proxy si se configura esa confianza. En Supabase, producción requiere el rol limitado `nutriapp_runtime`; las credenciales administrativas se guardan aparte para mantenimiento. Ver `docs/SUPABASE.md` y `docs/VERCEL.md`.
 
 Respaldar SQLite con la API de backup o una copia consistente con el servicio detenido; copiar también uploads. No copiar solo el archivo .sqlite en caliente ignorando el WAL. Documentar retención y acceso a datos de clientes en el despliegue.
 
-Pendiente para habilitar ventas reales: remitente/SMTP verificado, aplicación Mercado Pago, credenciales MiCorreo, dominio/hosting, conexión de Supabase y catálogo real. El email de la dueña ya fue informado. Validar una compra de sandbox y un envío con las cuentas correspondientes antes de habilitar producción. Las pruebas actuales usan proveedores simulados, no acreditan una compra ni cotización con cuentas reales. No se realizó deploy, commit, push ni modificación de producción en esta entrega.
+El sitio está publicado en Vercel, con Neon para los datos y Cloudinary para las fotos de productos. Se mantienen CSP, límites persistentes para operaciones sensibles y un rol SQL restringido. El SMTP de Nutriapp está configurado; la dueña debe crear su acceso en el destino recuperado. Las aplicaciones y credenciales de pagos y MiCorreo siguen siendo una configuración independiente: esta recuperación no habilita cobros ni cotizaciones reales. Validar una compra de sandbox y un envío con las cuentas correspondientes antes de activar cobros reales. El segundo factor queda para una etapa posterior por decisión del owner. No se crearon commits ni se hizo push de esta entrega.
+
+## Recuperación con Neon y Cloudinary — 8/12/2026
+
+Recuperación publicada en `https://vaninaalaniz.vercel.app`, despliegue `dpl_2FJhPDfNFSrdHbH1ZFreKWn4ctmP`. Base creada en el plan gratuito de la organización Juan: proyecto `gentle-cherry-22487450`, rama `production`, base `nutriapp`. Se aplicaron las seis migraciones y se restauraron un producto, tres servicios y la configuración de agenda del respaldo. La foto se copió a Cloudinary (`v0tokjtl`) y se verificó por SHA-256. Producción usa Neon y Cloudinary, con secretos almacenados en Vercel; los archivos `.env` locales no se publicaron.
+
+`DATABASE_PROVIDER=neon` usa PostgreSQL con TLS y conexión **directa** (sin `-pooler`), necesaria para el bloqueo de envío de notificaciones por sesión. `STORAGE_PROVIDER=cloudinary` almacena fotos WebP mediante cargas firmadas en el servidor, sin sobrescribir imágenes. Las rutas de productos `/uploads/UUID.webp` se conservan.
+
+El archivo privado `.env.neon-cloudinary.local` contiene `NEON_DATABASE_URL` (credencial administrativa), `NEON_EXPECTED_HOST` (hostname del proyecto elegido), `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` y `CLOUDINARY_FOLDER=nutriapp-products`. Los datos de Cloudinary se obtienen del entorno de producto, Settings → API Keys. No versionar este archivo ni enviar secretos por chat.
+
+`node scripts/migrate-to-neon.js` revisa el respaldo del 20/10/2026 y muestra el plan sin escribir en servicios externos. Con `--apply`, verifica/sube las fotos, aplica las seis migraciones, importa solo el catálogo real y la configuración, conserva las restricciones RLS y prepara `nutriapp_runtime` sin permisos estructurales. Verifica la conexión limitada antes de respaldar y actualizar `.env`. Las credenciales administrativas nunca se publican. `.env.neon-runtime.local` permite reintentar con la misma credencial del servidor.
+
+`--database-only` permite completar y verificar la base sin credenciales de Cloudinary y sin cambiar `.env` ni producción. Este paso ya se ejecutó correctamente el 8/12/2026. Después debe ejecutarse `--apply` para verificar las imágenes y activar la configuración local completa.
+
+Se excluyen productos, pedidos y turnos de demostración, pagos, sesiones, colas de notificación y el usuario de inspección. Este respaldo no acredita cambios posteriores en Supabase y no contenía la cuenta anterior. Vanina debe entrar a `/admin`, elegir **Crear mi cuenta**, usar `nutrivaninaalaniz@gmail.com`, verificar el código y elegir su contraseña. No se crearon sesiones artificiales ni se omitió la verificación de identidad.
+
+Verificación local completada: `npm test` (65 aprobadas y 3 exclusivas de PostgreSQL omitidas), `npm run test:postgres` (53 aprobadas), `npm run build` y `git diff --check`. Además de las pruebas simuladas, se verificaron una carga real firmada a Cloudinary, su consulta y la eliminación del archivo temporal, sin tocar la foto del producto. La clave quedó con **Media Library User** y **Contributor** únicamente en `nutriapp-products`: lectura y carga autorizadas dentro de la carpeta; una carga fuera de ella fue rechazada con 403. Las cargas usan `asset_folder` explícito y no sobrescriben archivos existentes.
+
+Verificación publicada: salud 200, catálogo/foto disponibles, rutas privadas 401 sin sesión; inicio, tienda, turnos y formulario de administración comprobados a 390 y 1440 píxeles, sin errores de JavaScript, CSP ni desbordamiento. SMTP autenticado por TLS, colas vacías y ningún email enviado durante las comprobaciones. La recepción del código y el acceso con la contraseña nueva requieren que Vanina complete el registro. Los planes gratuitos mantienen sus límites; esta recuperación no constituye una garantía de disponibilidad ni de entrega de email.
+
+Fuentes: [Cloudinary Upload API](https://cloudinary.com/documentation/image_upload_api_reference), [firmas](https://cloudinary.com/documentation/authentication_signatures), [Neon y límites del pooler](https://neon.com/docs/connect/connection-pooling).
 
 ## Fuentes de los adaptadores
 

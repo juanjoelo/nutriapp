@@ -1,4 +1,5 @@
 node_modules/
+.vercel/
 dist/
 public/images/
 build/
@@ -7,6 +8,11 @@ coverage/
 .env.*
 !.env.example
 data/
+backups/
+*.dump
+*.sqlite
+*.sqlite3
+*.db
 playwright-report/
 test-results/
 *.log

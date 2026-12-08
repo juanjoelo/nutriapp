@@ -81,7 +81,20 @@ test('owner command center: sales graph, products, dispatch and logout', async (
   await page.locator('input[type=file]').setInputFiles('public/images/mesa-natural.webp');
   await expect(page.getByAltText('Foto del producto')).toBeVisible();
   await page.getByRole('button', { name: 'Guardar producto' }).click();
-  await expect(page.getByRole('status')).toContainText('Producto guardado');
+  await expect(page.getByRole('status').filter({ hasText: 'Producto guardado' })).toBeVisible();
+  await page
+    .getByLabel('Buscar producto por nombre')
+    .fill('PRODUCTO NUEVO ' + testInfo.project.name);
+  await expect(page.locator('.admin-product')).toHaveCount(1);
+  await expect(page.locator('.admin-product h2')).toHaveText(
+    'Producto nuevo ' + testInfo.project.name,
+  );
+  await page.getByLabel('Buscar producto por nombre').fill('sin coincidencias');
+  await expect(page.locator('.admin-product')).toHaveCount(0);
+  await expect(
+    page.getByText('No hay productos con ese nombre. Probá otra búsqueda.'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Limpiar búsqueda' }).click();
   await page.getByRole('button', { name: 'Pedidos y envíos', exact: true }).click();
   await page.screenshot({ path: testInfo.outputPath('pedidos.png'), fullPage: true });
   const card = page.locator('.order-card').first();

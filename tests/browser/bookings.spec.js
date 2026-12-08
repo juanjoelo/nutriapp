@@ -97,7 +97,7 @@ test('payments state, owner service configuration, QR and responsive booking scr
   await expect(
     page.getByRole('heading', { name: 'Completá el pago para confirmar.' }),
   ).toBeVisible();
-  await page.getByRole('link', { name: 'Ver y gestionar mi reserva' }).click();
+  await page.getByRole('link', { name: 'Ver mi reserva' }).click();
   const privateReservationUrl = page.url();
   await expect(page.getByText(/2 disponibles para agendar/)).toBeVisible();
   await expect(page.getByText('Pendiente de pago · sin confirmar', { exact: true })).toBeVisible();
@@ -121,19 +121,28 @@ test('payments state, owner service configuration, QR and responsive booking scr
   await charge.getByRole('button', { name: 'Confirmar recepción de Prex' }).click();
   await expect(charge.locator('.status-tag')).toHaveText('Pagado');
   await page.getByRole('button', { name: 'Turnos', exact: true }).click();
-  await page.getByLabel('Buscar reserva').fill('Paciente ' + testInfo.project.name);
+  await page.getByLabel('Buscar paciente').fill('Paciente ' + testInfo.project.name);
   await expect(page.locator('.appointment-card')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Calendario', exact: true }).click();
-  await expect(page.locator('.calendar-day .appointment-card')).toHaveCount(1);
+  await expect(page.getByText(/Buscando en todas las fechas/)).toBeVisible();
+  await page.locator('.appointment-card > details > summary').click();
+  await page.getByText('Modificar fecha y horario', { exact: true }).click();
+  await page.getByLabel('Nueva fecha y hora (Argentina)').fill(date + 'T10:00');
+  await page.getByRole('button', { name: 'Guardar nuevo horario' }).click();
+  await expect(page.getByText('Cambio guardado en la agenda.', { exact: true })).toBeVisible();
+  await expect(page.locator('.appointment-card h3')).toContainText('10:00');
   await noOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('agenda.png'), fullPage: true });
   await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click();
   await page.goto(privateReservationUrl);
   await expect(page.getByText('Confirmado', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Cambiar horario' }).click();
-  await page.getByRole('button', { name: '10:00', exact: true }).click();
-  await page.getByRole('button', { name: 'Guardar horario' }).click();
   await expect(page.locator('.booking-reservations h3')).toContainText('10:00');
+  await expect(page.getByRole('button', { name: 'Cambiar horario' })).toHaveCount(0);
+  await expect(page.getByText('Cancelar turno', { exact: true })).toHaveCount(0);
+  const contact = page.getByRole('link', { name: 'Coordinar por WhatsApp' });
+  const href = await contact.getAttribute('href');
+  expect(href).toMatch(/^https:\/\/wa.me\/5492664588310\?text=/);
+  expect(decodeURIComponent(href)).toContain('Paciente ' + testInfo.project.name);
+  expect(href).not.toContain(new URL(privateReservationUrl).hash.slice(1));
   await noOverflow(page);
   expect(errors).toEqual([]);
 });

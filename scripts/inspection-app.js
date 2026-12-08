@@ -19,6 +19,7 @@ export async function createInspectionApp({ persistent = false } = {}) {
     DATA_DIR: dir,
     APP_URL: 'http://localhost:4174',
     OWNER_EMAIL: 'inspeccion@example.test',
+    SHIPPING_ENCRYPTION_KEY: 'a'.repeat(64), // Demo only; the connection route discards entered secrets.
   });
   const blocked = async () => {
     throw new Error('External payments are disabled in inspection');

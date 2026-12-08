@@ -32,8 +32,12 @@ export function openDatabase(dataDir) {
       kind TEXT NOT NULL, event TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL, created INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS merchandising_history_date ON merchandising_history(created DESC,id);
     CREATE TABLE IF NOT EXISTS store_migrations (id TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, hits INTEGER NOT NULL CHECK(hits >= 0), expires INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS rate_limits_expiry ON rate_limits(expires);
   `);
   db.exec(readFileSync(new URL('./booking-schema.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./inbox-schema.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./shipping-schema.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./consultation-payment-schema.sql', import.meta.url), 'utf8'));
   transactionSync(db, () => {
     if (!db.prepare("SELECT id FROM store_migrations WHERE id='merchandising-history-v1'").get()) {

@@ -410,6 +410,46 @@ test('consultation checkout uses the saved pack amount, no shipping, private-tok
   assert.equal(Date.parse(payload.expiration_date_to), created + bookingHoldMs);
 });
 
+test('booking options expose regional prices on Vercel without a Cloudflare secret', async (t) => {
+  const f = await fixture(t);
+  const { service } = await f.enable();
+  const { id, ...body } = service;
+  await f
+    .call(
+      'put',
+      '/admin/bookings/services/' + id,
+      {
+        ...body,
+        online: true,
+        usdPriceCents: 3215,
+        uyuPriceCents: 132476,
+      },
+      true,
+    )
+    .expect(200);
+  f.config.geo.vercel = true;
+  f.config.geo.edgeKey = undefined;
+  for (const [country, currency, amount] of [
+    ['AR', 'ARS', 100000],
+    ['UY', 'UYU', 132476],
+    ['US', 'USD', 3215],
+  ]) {
+    const response = await f
+      .call('get', '/bookings/options')
+      .set('x-vercel-ip-country', country)
+      .expect(200);
+    assert.equal(response.headers['cache-control'], 'no-store');
+    assert.equal(response.body.market.country, country);
+    const quote = response.body.services.find((s) => s.id === id).checkout;
+    assert.equal(quote.currency, currency);
+    assert.equal(quote.amount, amount);
+    assert.doesNotMatch(quote.reason || '', /identificar tu país/);
+  }
+  const missing = await f.call('get', '/bookings/options').expect(200);
+  assert.equal(missing.body.market.country, null);
+  assert.equal(missing.body.services.find((s) => s.id === id).checkout.available, false);
+});
+
 test('direct checkout creates a pending hold, uses trusted country, and confirms only after authenticated provider return', async (t) => {
   let row, payment;
   const f = await fixture(t, {
@@ -603,15 +643,18 @@ test('packs retain their purchased configuration, enforce balance and restore ca
       starts: slots[2],
     })
     .expect(409);
-  const cancel = (
-    await f
-      .call('post', '/bookings/manage/change', {
-        token: booking.token,
-        action: 'cancel',
-        appointmentId: booking.appointments[0].id,
-      })
-      .expect(200)
-  ).body;
+  await f
+    .call('post', '/bookings/manage/change', {
+      token: booking.token,
+      action: 'cancel',
+      appointmentId: booking.appointments[0].id,
+    })
+    .expect(403);
+  await f
+    .call('patch', '/admin/bookings/' + booking.appointments[0].id, { status: 'cancelled' }, true)
+    .expect(200);
+  const cancel = (await f.call('post', '/bookings/manage', { token: booking.token }).expect(200))
+    .body;
   assert.equal(cancel.remaining, 1);
   await f
     .call('post', '/bookings/manage/change', {
@@ -632,7 +675,7 @@ test('packs retain their purchased configuration, enforce balance and restore ca
   );
 });
 
-test('blocks, deadline, rescheduling, request deduplication and invalid dates are enforced', async (t) => {
+test('only owner reschedules, preserving payment and enforcing conflicts, stale edits and invalid dates', async (t) => {
   const f = await fixture(t),
     { service, slots, cfg } = await f.enable();
   const key = randomUUID(),
@@ -646,25 +689,78 @@ test('blocks, deadline, rescheduling, request deduplication and invalid dates ar
   await f.call('post', '/admin/bookings/blocks', block).expect(401);
   await f.call('post', '/admin/bookings/blocks', { ...block, starts: slots[0] }, true).expect(409);
   await f.call('post', '/admin/bookings/blocks', block, true).expect(201);
-  const change = (starts) =>
-    f.call('post', '/bookings/manage/change', {
+  await f
+    .call('post', '/bookings/manage/change', {
       token: booking.token,
       action: 'reschedule',
       appointmentId: booking.appointments[0].id,
-      starts,
-    });
+      starts: slots[2],
+    })
+    .expect(403);
+  await f
+    .call('post', '/bookings/manage/slots', {
+      token: booking.token,
+      date: bookingDate(slots[0]),
+      appointmentId: booking.appointments[0].id,
+    })
+    .expect(403);
+  const route = '/admin/bookings/' + booking.appointments[0].id + '/reschedule';
+  await f.call('post', route, { starts: slots[2], expectedStarts: slots[0] }).expect(401);
+  const change = (starts, expectedStarts = slots[0]) =>
+    f.call('post', route, { starts, expectedStarts }, true);
   await change(slots[1]).expect(409);
+  await change(Date.now() - 60000).expect(409);
   await change(slots[2]).expect(200);
   await f
     .call('put', '/admin/bookings/config', { ...cfg, cancellationHours: 168 }, true)
     .expect(200);
   await change(slots[3]).expect(409);
+  await change(slots[3], slots[2]).expect(200);
+  const updated = (await f.call('post', '/bookings/manage', { token: booking.token })).body;
+  assert.equal(updated.paymentStatus, 'paid');
+  assert.equal(updated.appointments[0].starts, slots[3]);
+  assert.equal(updated.appointments[0].ends - slots[3], service.duration * 60000);
+  assert.equal(updated.remaining, service.sessions - 1);
+  assert.equal(f.sent.length, 0);
+  const notice = await f.db
+    .prepare("SELECT * FROM admin_inbox WHERE kind='rescheduled' AND target_id=?")
+    .all(booking.appointments[0].id);
+  assert.equal(notice.length, 2);
   await f
     .call('patch', '/admin/bookings/' + booking.appointments[0].id, { status: 'completed' }, true)
     .expect(409);
   await f
     .call('patch', '/admin/bookings/' + booking.appointments[0].id, { status: 'cancelled' }, true)
     .expect(200);
+});
+
+test('patient name search ignores accents, spans dates, filters state and remains owner-only', async (t) => {
+  const f = await fixture(t),
+    { service, slots } = await f.enable();
+  const booking = (
+    await f
+      .book(service, slots[0], {
+        customer: { name: 'María Álvarez', email: 'maria@example.test', phone: '1122334455' },
+      })
+      .expect(201)
+  ).body;
+  await f.db
+    .prepare('UPDATE appointments SET starts=?,ends=? WHERE id=?')
+    .run(
+      slots[0] - 365 * 86400000,
+      slots[0] - 365 * 86400000 + 1800000,
+      booking.appointments[0].id,
+    );
+  await f.call('get', '/admin/bookings?q=maria').expect(401);
+  const found = (await f.call('get', '/admin/bookings?q=MARIA%20ALVAREZ', null, true).expect(200))
+    .body;
+  assert.equal(found.total, 1);
+  assert.equal(found.appointments[0].id, booking.appointments[0].id);
+  assert.equal((await f.call('get', '/admin/bookings?q=nadie', null, true)).body.total, 0);
+  assert.equal(
+    (await f.call('get', '/admin/bookings?q=maria&status=completed', null, true)).body.total,
+    0,
+  );
 });
 
 test('OAuth is owner-only, binds state to session and cookie, uses PKCE, encrypts credentials and rejects replays', async (t) => {

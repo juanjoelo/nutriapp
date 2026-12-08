@@ -3,6 +3,7 @@ import { CheckCircle2, CreditCard, ExternalLink, RefreshCw } from 'lucide-react'
 import { api } from '../../lib/api.js';
 import { PaymentHistory } from './PaymentHistory.jsx';
 import { InternationalPayments } from './InternationalPayments.jsx';
+import { MercadoPagoSetupGuide, PaymentProviderLinks } from './PaymentSetupGuides.jsx';
 
 export function PaymentsPanel() {
   const [data, setData] = useState(null),
@@ -35,7 +36,7 @@ export function PaymentsPanel() {
         <div>
           <span className="eyebrow">TUS COBROS, EN UN LUGAR</span>
           <h1>Pagos.</h1>
-          <p>Conectá tu cuenta para recibir las ventas de tu tienda.</p>
+          <p>Gestioná los cobros de la tienda y de tus consultas.</p>
         </div>
         <CreditCard size={32} />
       </div>
@@ -86,8 +87,8 @@ export function PaymentsPanel() {
             )}
             {!data.canConnect && (
               <p className="setup-notice">
-                La conexión necesita una configuración inicial del sitio. El botón quedará
-                disponible cuando se habilite la aplicación de Mercado Pago.
+                Juan está a cargo de preparar esta conexión. Cuando termine, solo tendrás que
+                presionar «Conectar Mercado Pago» y autorizar tu cuenta.
               </p>
             )}
             {data.connected && !data.checkoutReady && (
@@ -122,6 +123,18 @@ export function PaymentsPanel() {
                 </button>
               )}
             </div>
+            <details className="payment-setup-guide">
+              <summary>Preparación técnica de Mercado Pago · para Juan</summary>
+              <div className="payment-guide-content">
+                <p>
+                  La aplicación puede prepararse en la cuenta de desarrollador de Juan. Vanina
+                  autoriza después su propia cuenta para recibir los cobros. Crear la aplicación no
+                  conecta automáticamente a la destinataria.
+                </p>
+                <PaymentProviderLinks provider="mercadopago" />
+                <MercadoPagoSetupGuide />
+              </div>
+            </details>
             {data.collector && (
               <details>
                 <summary>Desconectar de esta tienda</summary>

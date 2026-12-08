@@ -94,6 +94,10 @@ test('Supabase storage uses server credentials for upload and existence, and pub
   const headers = new Headers(calls[0].options.headers);
   assert.equal(headers.get('apikey'), config.storage.key);
   assert.equal(headers.get('x-upsert'), 'false');
+  globalThis.fetch = async () => new Response(null, { status: 404 });
+  assert.equal(await storage.has('/uploads/' + randomUUID() + '.webp'), false);
+  globalThis.fetch = async () => new Response(null, { status: 403 });
+  await assert.rejects(storage.has('/uploads/' + file), /Storage verification unavailable/);
   globalThis.fetch = async () =>
     new Response(JSON.stringify({ message: 'Unavailable' }), {
       status: 503,

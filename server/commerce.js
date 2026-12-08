@@ -8,6 +8,7 @@ import { verifyWebhook } from './integrations/mercadopago.js';
 import { readiness } from './config.js';
 import { assert } from './errors.js';
 import { transaction } from './database.js';
+import { notifyOrderPaid } from './admin-inbox.js';
 export async function loadCart(db, input) {
   const available = new Map((await catalog(db)).map((p) => [p.id, p]));
   return cartSchema
@@ -233,8 +234,10 @@ export function commerceRoutes(db, config, { correo, mp, notifications }) {
           updated,
           order.id,
         );
-      if (status === 'paid')
+      if (status === 'paid') {
         await db.prepare('INSERT OR IGNORE INTO notifications(order_id) VALUES(?)').run(order.id);
+        await notifyOrderPaid(db, order);
+      }
     });
     res.sendStatus(200);
     if (notifications)
